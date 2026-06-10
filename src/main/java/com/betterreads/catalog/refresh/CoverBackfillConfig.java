@@ -2,6 +2,7 @@ package com.betterreads.catalog.refresh;
 
 import java.util.concurrent.Executor;
 
+import com.betterreads.common.scheduling.JobExecutors;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -13,6 +14,6 @@ public class CoverBackfillConfig {
 
     @Bean
     Executor coverBackfillExecutor() {
-        return BackfillExecutors.singleThread("cover-backfill-");
+        return JobExecutors.singleThread("cover-backfill-");
     }
 }
