@@ -13,6 +13,8 @@ public record ReviewResponse(
     @Nullable Integer rating,
     @Nullable String title,
     @Nullable String body,
-    LocalDate createdAt
+    LocalDate createdAt,
+    String author,
+    long commentCount
 ) {
 }
