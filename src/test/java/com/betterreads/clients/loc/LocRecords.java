@@ -27,8 +27,6 @@ final class LocRecords {
 
     private static final String ISBN = "isbn";
 
-    static final String SRU = "http://www.loc.gov/zing/srw/";
-
     static final String DUNE_LCCN = "2019287107";
 
     static final String DUNE_ISBN = "9780593099322";
