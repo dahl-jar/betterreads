@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import com.betterreads.booksource.BookField;
 import com.betterreads.booksource.BookFieldSource;
@@ -20,6 +21,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -53,49 +57,25 @@ class DescriptionSelectorTest {
     @DisplayName("selection")
     class Selection {
 
-        @Test
-        @DisplayName("a stronger source description replaces the weaker merged one")
-        void strongerSourceWins() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(STRONG)));
-            final MergedBook merged = mergedWith(WEAK);
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("strongDescriptionCases")
+        @DisplayName("should put the strongest cleaned description on the merged book")
+        void shouldUseStrongestDescriptionWhenSourcesCompete(
+            final String name, final @Nullable String sourceDescription, final @Nullable String mergedDescription) {
+            final DescriptionSelector selector = new DescriptionSelector(List.of(source(sourceDescription)));
+            final MergedBook merged = mergedWith(mergedDescription);
 
             final MergedBook selected = selector.withBestDescription(merged);
 
             assertThat(selected.book().description()).isEqualTo(STRONG);
         }
 
-        @Test
-        @DisplayName("the merged description is kept when no source beats it")
-        void keepsMergedWhenSourcesAreWeaker() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(STUB)));
-            final MergedBook merged = mergedWith(STRONG);
-
-            final MergedBook selected = selector.withBestDescription(merged);
-
-            assertThat(selected.book().description()).isEqualTo(STRONG);
-        }
-
-        @Test
-        @DisplayName("a source description is cleaned of markup before it is stored")
-        void cleansSourceDescription() {
-            final DescriptionSelector selector =
-                new DescriptionSelector(List.of(source("<p>" + STRONG + "</p>")));
-            final MergedBook merged = mergedWith(WEAK);
-
-            final MergedBook selected = selector.withBestDescription(merged);
-
-            assertThat(selected.book().description()).isEqualTo(STRONG);
-        }
-
-        @Test
-        @DisplayName("a book with no description gains one from a source")
-        void fillsMissingDescription() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(STRONG)));
-            final MergedBook merged = mergedWith(null);
-
-            final MergedBook selected = selector.withBestDescription(merged);
-
-            assertThat(selected.book().description()).isEqualTo(STRONG);
+        static Stream<Arguments> strongDescriptionCases() {
+            return Stream.of(
+                Arguments.of("stronger source replaces the weaker merged one", STRONG, WEAK),
+                Arguments.of("merged one stays when no source beats it", STUB, STRONG),
+                Arguments.of("source description is cleaned of markup", "<p>" + STRONG + "</p>", WEAK),
+                Arguments.of("source fills a missing description", STRONG, null));
         }
     }
 
@@ -104,8 +84,8 @@ class DescriptionSelectorTest {
     class FallbackTier {
 
         @Test
-        @DisplayName("a fallback source never replaces a usable description, even with a higher score")
-        void fallbackNeverReplacesUsableDescription() {
+        @DisplayName("should keep a usable description when a fallback source scores higher")
+        void shouldKeepUsableDescriptionWhenFallbackScoresHigher() {
             final DescriptionSelector selector =
                 new DescriptionSelector(List.of(fallbackSource(STRONG)));
             final MergedBook merged = mergedWith(WEAK);
@@ -113,23 +93,13 @@ class DescriptionSelectorTest {
             final MergedBook selected = selector.withBestDescription(merged);
 
             assertThat(selected.book().description()).isEqualTo(WEAK);
-        }
 
-        @Test
-        @DisplayName("a fallback source fills in when the description is unusable and no other source has one")
-        void fallbackFillsWhenNothingElseIsUsable() {
-            final MergedBook selected = selectWithEmptySourceAndStrongFallback(null);
-
-            assertThat(selected.book().description()).isEqualTo(STRONG);
-            assertThat(selected.provenanceOf(BookField.DESCRIPTION)).isEqualTo(BookFieldSource.WIKIPEDIA);
-        }
-
-        @Test
-        void shouldUseFallbackWhenStoredDescriptionIsNotEnglish() {
-            final MergedBook selected = selectWithEmptySourceAndStrongFallback(FRENCH);
-
-            assertThat(selected.book().description()).isEqualTo(STRONG);
-            assertThat(selected.provenanceOf(BookField.DESCRIPTION)).isEqualTo(BookFieldSource.WIKIPEDIA);
+            assertThat(selectWithEmptySourceAndStrongFallback(null).book().description())
+                .as("a fallback source fills in when nothing else is usable")
+                .isEqualTo(STRONG);
+            assertThat(selectWithEmptySourceAndStrongFallback(FRENCH).book().description())
+                .as("a fallback source replaces a stored description that is not English")
+                .isEqualTo(STRONG);
         }
 
         private MergedBook selectWithEmptySourceAndStrongFallback(final @Nullable String storedDescription) {
@@ -146,8 +116,8 @@ class DescriptionSelectorTest {
     class LookupAndProvenance {
 
         @Test
-        @DisplayName("the merge-time lookup carries the book identifiers without refetch ids")
-        void passesIdentifiersToSources() {
+        @DisplayName("should pass the book identifiers without refetch ids to the merge-time lookup")
+        void shouldPassBookIdentifiersWhenLookingUpDescriptions() {
             final CapturingSource capturing = new CapturingSource();
             final DescriptionSelector selector = new DescriptionSelector(List.of(capturing));
 
@@ -166,35 +136,6 @@ class DescriptionSelectorTest {
                 .as("Hardcover is already in the merge, so no refetch key")
                 .isNull();
         }
-
-        @Test
-        void shouldLookUpWithoutAuthorWhenBookHasNoAuthors() {
-            final CapturingSource capturing = new CapturingSource();
-            final DescriptionSelector selector = new DescriptionSelector(List.of(capturing));
-            final SourceBook book = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .title(TITLE)
-                .authors(List.of())
-                .build();
-            final MergedBook merged = new MergedBook(book, Map.of(BookField.TITLE, BookFieldSource.GOOGLE_BOOKS),
-                Set.of(), Set.of(BookFieldSource.GOOGLE_BOOKS));
-
-            selector.withBestDescription(merged);
-
-            final DescriptionLookup seen = capturing.seen.get();
-            assertThat(seen).isNotNull();
-            assertThat(seen.author()).isNull();
-        }
-
-        @Test
-        @DisplayName("the winning source is recorded as the description provenance")
-        void recordsWinningSourceProvenance() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(STRONG)));
-            final MergedBook merged = mergedWith(WEAK);
-
-            final MergedBook selected = selector.withBestDescription(merged);
-
-            assertThat(selected.provenanceOf(BookField.DESCRIPTION)).isEqualTo(BookFieldSource.ITUNES);
-        }
     }
 
     @Nested
@@ -202,8 +143,8 @@ class DescriptionSelectorTest {
     class SelfClean {
 
         @Test
-        @DisplayName("a stored description with a marketing lead is rewritten as its own cleaned form")
-        void rewritesStoredDescriptionAsItsCleanedForm() {
+        @DisplayName("should rewrite a stored description as its cleaned form when it has a marketing lead")
+        void shouldRewriteStoredDescriptionWhenItHasMarketingLead() {
             final DescriptionSelector selector = new DescriptionSelector(List.of(source(null)));
             final String marketingLed =
                 "From #1 New York Times bestselling author Frank Herbert comes the classic. " + STRONG;
@@ -211,36 +152,9 @@ class DescriptionSelectorTest {
             final Optional<String> best = selector.bestDescription(lookup(), marketingLed);
 
             assertThat(best).contains(STRONG);
-        }
-
-        @Test
-        @DisplayName("an already-clean stored description is left alone")
-        void leavesCleanStoredDescriptionAlone() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(null)));
-
-            final Optional<String> best = selector.bestDescription(lookup(), STRONG);
-
-            assertThat(best)
+            assertThat(selector.bestDescription(lookup(), STRONG))
                 .as("rewriting an unchanged text would churn every row on every sweep")
                 .isEmpty();
-        }
-
-        @Test
-        void shouldReturnNothingWhenNoStoredDescriptionAndNoSourceWins() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(null)));
-
-            final Optional<String> best = selector.bestDescription(lookup(), null);
-
-            assertThat(best).isEmpty();
-        }
-
-        @Test
-        void shouldNotRewriteUnusableStoredDescriptionAsCleanedStub() {
-            final DescriptionSelector selector = new DescriptionSelector(List.of(source(null)));
-
-            final Optional<String> best = selector.bestDescription(lookup(), "<em>" + STUB + "</em>");
-
-            assertThat(best).isEmpty();
         }
 
         private DescriptionLookup lookup() {
@@ -253,8 +167,8 @@ class DescriptionSelectorTest {
     class FailingSources {
 
         @Test
-        @DisplayName("a source that fails is skipped and a working source still wins")
-        void failingSourceIsSkipped() {
+        @DisplayName("should skip a failing source and still use a working one")
+        void shouldSkipSourceWhenItFails() {
             final DescriptionSelector selector =
                 new DescriptionSelector(List.of(failingSource(), source(STRONG)));
             final MergedBook merged = mergedWith(WEAK);

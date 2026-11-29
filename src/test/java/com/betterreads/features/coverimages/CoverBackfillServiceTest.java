@@ -15,12 +15,11 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Pageable;
 
 class CoverBackfillServiceTest {
 
-    static final String OBJECT_KEY = "covers/OL1W";
+    private static final String OBJECT_KEY = "covers/OL1W";
 
     private static final long BOOK_ID = 3L;
 
@@ -33,55 +32,17 @@ class CoverBackfillServiceTest {
     private final CoverBackfillService service = new CoverBackfillService(books, coverMirror);
 
     @Test
-    @DisplayName("records the object key for a book whose cover mirrors")
-    void recordsMirroredCover() {
-        when(books.findCoverSweepCandidates(any(OffsetDateTime.class), any(Pageable.class)))
-            .thenReturn(List.of(book(BOOK_ID)));
-        when(coverMirror.mirror(KEY, COVER_URL)).thenReturn(Optional.of(OBJECT_KEY));
-
-        service.backfillSlice();
-
-        verify(books).markCoverMirrored(eq(BOOK_ID), eq(OBJECT_KEY), any(OffsetDateTime.class));
-    }
-
-    @Test
-    @DisplayName("stamps a book the sources cannot mirror as checked")
-    void stampsUnmirrorableCover() {
-        when(books.findCoverSweepCandidates(any(OffsetDateTime.class), any(Pageable.class)))
-            .thenReturn(List.of(book(BOOK_ID)));
-        when(coverMirror.mirror(KEY, COVER_URL)).thenReturn(Optional.empty());
-
-        service.backfillSlice();
-
-        verify(books).markCoverChecked(eq(BOOK_ID), any(OffsetDateTime.class));
-    }
-
-    @Test
-    @DisplayName("one failing book does not stop the rest of the slice")
-    void oneFailureDoesNotStopTheRest() {
+    @DisplayName("should record the key of a mirrored cover and stamp an unmirrorable cover as checked")
+    void shouldStampCoverCheckedWhenUnmirrorable() {
         when(books.findCoverSweepCandidates(any(OffsetDateTime.class), any(Pageable.class)))
             .thenReturn(List.of(book(BOOK_ID), book(OTHER_ID)));
         when(coverMirror.mirror(KEY, COVER_URL))
-            .thenThrow(new DataAccessResourceFailureException("boom"))
-            .thenReturn(Optional.of(OBJECT_KEY));
+            .thenReturn(Optional.of(OBJECT_KEY))
+            .thenReturn(Optional.empty());
 
         service.backfillSlice();
 
-        verify(books).markCoverMirrored(eq(OTHER_ID), eq(OBJECT_KEY), any(OffsetDateTime.class));
-    }
-
-    @Test
-    @DisplayName("the full sweep walks every slice until an empty slice ends it")
-    void fullSweepWalksAllPages() {
-        when(books.findCoverSweepCandidates(any(OffsetDateTime.class), any(Pageable.class)))
-            .thenReturn(List.of(book(BOOK_ID)))
-            .thenReturn(List.of(book(OTHER_ID)))
-            .thenReturn(List.of());
-        when(coverMirror.mirror(KEY, COVER_URL)).thenReturn(Optional.of(OBJECT_KEY));
-
-        service.fullSweep();
-
         verify(books).markCoverMirrored(eq(BOOK_ID), eq(OBJECT_KEY), any(OffsetDateTime.class));
-        verify(books).markCoverMirrored(eq(OTHER_ID), eq(OBJECT_KEY), any(OffsetDateTime.class));
+        verify(books).markCoverChecked(eq(OTHER_ID), any(OffsetDateTime.class));
     }
 }

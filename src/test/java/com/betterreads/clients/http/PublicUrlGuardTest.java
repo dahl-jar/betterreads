@@ -7,7 +7,6 @@ import java.net.UnknownHostException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -20,44 +19,6 @@ class PublicUrlGuardTest {
     private static PublicUrlGuard publicDns() throws UnknownHostException {
         final InetAddress publicAddress = InetAddress.getByAddress(PUBLIC_IP);
         return new PublicUrlGuard(host -> new InetAddress[] {publicAddress});
-    }
-
-    @Test
-    @DisplayName("a public https cover url is allowed")
-    void allowsPublicHttps() throws UnknownHostException {
-        final PublicUrlGuard publicDns = publicDns();
-
-        final boolean allowed = publicDns.isAllowed("https://covers.example.test/b/id/1-L.jpg");
-
-        assertThat(allowed).isTrue();
-    }
-
-    @Test
-    void shouldRejectUnresolvedHost() {
-        final PublicUrlGuard failingDns = new PublicUrlGuard(host -> {
-            throw new UnknownHostException(host);
-        });
-
-        final boolean allowed = failingDns.isAllowed("https://covers.invalid/cover.jpg");
-
-        assertThat(allowed).isFalse();
-    }
-
-    @Test
-    void shouldRejectAHostWithNoAddresses() {
-        final PublicUrlGuard emptyDns = new PublicUrlGuard(host -> new InetAddress[0]);
-
-        final boolean allowed = emptyDns.isAllowed("https://covers.example.test/cover.jpg");
-
-        assertThat(allowed).isFalse();
-    }
-
-    @Test
-    @DisplayName("a malformed url is rejected")
-    void rejectsMalformed() {
-        final boolean allowed = guard.isAllowed("not a url");
-
-        assertThat(allowed).isFalse();
     }
 
     @Nested
@@ -100,10 +61,14 @@ class PublicUrlGuardTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"http://100.128.0.1/cover.jpg", "http://[2001:db8::1]/cover.jpg"})
-        @DisplayName("should allow an address just outside the carrier-grade NAT and unique-local ranges")
-        void shouldAllowAnAddressPastTheNonPublicRanges(final String url) {
-            final boolean allowed = guard.isAllowed(url);
+        @ValueSource(strings = {
+            "http://100.128.0.1/cover.jpg",
+            "http://[2001:db8::1]/cover.jpg",
+            "https://covers.example.test/b/id/1-L.jpg"})
+        @DisplayName("should allow a public host and an address just outside the carrier-grade NAT and unique-local"
+            + " ranges")
+        void shouldAllowAnAddressPastTheNonPublicRanges(final String url) throws UnknownHostException {
+            final boolean allowed = publicDns().isAllowed(url);
 
             assertThat(allowed).isTrue();
         }

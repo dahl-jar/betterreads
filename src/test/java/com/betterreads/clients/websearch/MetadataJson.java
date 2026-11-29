@@ -114,24 +114,8 @@ public final class MetadataJson {
             List.of(), DESCRIPTION);
     }
 
-    static MetadataCheckRequest inSeries(
-        final MetadataCheckRequest book, final @Nullable SeriesEntry universe, final List<SeriesBook> others) {
-        return new MetadataCheckRequest(book.bookId(), book.title(), book.authors(), book.year(), book.seriesName(),
-            book.seriesPosition(), book.isbn13(), universe, others, book.description());
-    }
-
-    static SourcePage sourcePage() {
-        final String page = metadata().page();
-        return new SourcePage(SOURCE, page, page);
-    }
-
     public static JsonNode answer() {
         return metadata().book.deepCopy();
-    }
-
-    MetadataJson without(final String field) {
-        ((ObjectNode) book.get(field)).put(STATUS, NOT_FOUND);
-        return this;
     }
 
     MetadataJson with(final String field, final @Nullable Object value) {
@@ -141,23 +125,8 @@ public final class MetadataJson {
         return this;
     }
 
-    MetadataJson withStatus(final String field, final String status) {
-        ((ObjectNode) book.get(field)).put(STATUS, status);
-        return this;
-    }
-
-    MetadataJson withId(final String id) {
-        book.put("id", id);
-        return this;
-    }
-
     MetadataJson withSeries(final String name, final Number number) {
         putSeries(SERIES_FIELD, name, number);
-        return this;
-    }
-
-    MetadataJson withUniverse(final String name, final int number) {
-        putSeries(UNIVERSE_FIELD, name, number);
         return this;
     }
 

@@ -15,8 +15,6 @@ class StoredNamesTest {
 
     private static final String RED_RISING = "Red Rising";
 
-    private static final String BROWN = "Pierce Brown";
-
     private static final String SHOUTED_NAME = "MARYANN EVANS";
 
     private static final String SAGA = "The Red Rising Saga";
@@ -62,24 +60,12 @@ class StoredNamesTest {
         final VerifiedMetadata result = names.withStoredSpelling(authors(confirmed), RED_RISING);
 
         assertThat(result.authors()).containsExactly(stored);
-    }
 
-    @Test
-    void shouldKeepConfirmedAuthorWhenStoredNamesClash() {
-        final StoredNames names = new StoredNames(List.of(), List.of("Mary Ann Evans", "Maryann Evans"));
+        final StoredNames clashing = new StoredNames(List.of(), List.of("Mary Ann Evans", "Maryann Evans"));
 
-        final VerifiedMetadata result = names.withStoredSpelling(authors(SHOUTED_NAME), RED_RISING);
+        final VerifiedMetadata kept = clashing.withStoredSpelling(authors(SHOUTED_NAME), RED_RISING);
 
-        assertThat(result.authors()).containsExactly(SHOUTED_NAME);
-    }
-
-    @Test
-    void shouldIgnoreNamesWithoutLetters() {
-        final StoredNames names = new StoredNames(List.of(), List.of("...", BROWN));
-
-        final VerifiedMetadata result = names.withStoredSpelling(authors("-"), RED_RISING);
-
-        assertThat(result.authors()).containsExactly("-");
+        assertThat(kept.authors()).containsExactly(SHOUTED_NAME);
     }
 
     @Test
@@ -89,27 +75,20 @@ class StoredNamesTest {
         final VerifiedMetadata result = names.withStoredSpelling(series(LOWERCASE_SAGA), RED_RISING);
 
         assertThat(result.seriesName()).isEqualTo(SAGA);
-    }
 
-    @Test
-    void shouldUseStoredUniverse() {
-        final StoredNames names = new StoredNames(List.of(SAGA), List.of());
-        final VerifiedMetadata found =
+        final VerifiedMetadata universeFound =
             new VerifiedMetadata(null, null, null, null, null, null, null, new SeriesEntry(LOWERCASE_SAGA, 2));
 
-        final VerifiedMetadata result = names.withStoredSpelling(found, RED_RISING);
+        final VerifiedMetadata withUniverse = names.withStoredSpelling(universeFound, RED_RISING);
 
-        assertThat(result.universe()).isEqualTo(new SeriesEntry(SAGA, 2));
-    }
+        assertThat(withUniverse.universe()).isEqualTo(new SeriesEntry(SAGA, 2));
 
-    @Test
-    void shouldDropAUniverseNamedLikeTheSeries() {
-        final StoredNames names = new StoredNames(List.of(), List.of());
-        final VerifiedMetadata found =
+        final VerifiedMetadata sameAsSeries =
             new VerifiedMetadata(null, null, null, SAGA, 1.0, null, null, new SeriesEntry(LOWERCASE_SAGA, 2));
 
-        final VerifiedMetadata result = names.withStoredSpelling(found, RED_RISING);
+        final VerifiedMetadata dropped = new StoredNames(List.of(), List.of())
+            .withStoredSpelling(sameAsSeries, RED_RISING);
 
-        assertThat(result.universe()).isNull();
+        assertThat(dropped.universe()).isNull();
     }
 }

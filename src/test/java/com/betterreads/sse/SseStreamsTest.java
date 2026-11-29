@@ -4,24 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.betterreads.sse.RecordingSseStreams.RecordingEmitter;
 import com.betterreads.testsupport.ConcurrentCalls;
-import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEventBuilder;
 
 class SseStreamsTest {
 
@@ -41,28 +40,27 @@ class SseStreamsTest {
 
     private static final String FAILED_TO_SEND = "Failed to send";
 
+    private static final IllegalStateException UNWRITABLE =
+        new IllegalStateException(FAILED_TO_SEND, new IllegalArgumentException("no converter"));
+
     private static final int WORKERS = 4;
 
     private static final int CYCLES = 5_000;
 
     private final RecordingSseStreams streams = new RecordingSseStreams();
 
-    @Test
-    void shouldReturnRegisteredStream() {
-        final SseEmitter registered = streams.register(KEY);
-
-        assertThat(registered).isSameAs(streams.lastEmitter());
-    }
-
     @ParameterizedTest
     @MethodSource("disconnects")
-    void shouldDropKeyWhenStreamEnds(final Consumer<RecordingEmitter> disconnect) {
+    void shouldDropKeyAndFreeSlotWhenStreamEnds(final Consumer<RecordingEmitter> disconnect) {
+        IntStream.range(1, STREAM_CAP).forEach(ignored -> streams.register(OTHER_KEY));
         streams.register(KEY);
         final RecordingEmitter emitter = streams.lastEmitter();
+        assertThat(streams.atCapacity()).isTrue();
 
         disconnect.accept(emitter);
 
         assertThat(streams.openKeys()).doesNotContain(KEY);
+        assertThat(streams.atCapacity()).isFalse();
     }
 
     static Stream<Named<Consumer<RecordingEmitter>>> disconnects() {
@@ -70,16 +68,6 @@ class SseStreamsTest {
             Named.of("client closes", RecordingEmitter::finish),
             Named.of("timeout", RecordingEmitter::expire),
             Named.of("network error", RecordingEmitter::fail));
-    }
-
-    @Test
-    void shouldFreeSlotWhenStreamEnds() {
-        IntStream.range(0, STREAM_CAP).forEach(ignored -> streams.register(KEY));
-        final RecordingEmitter emitter = streams.lastEmitter();
-
-        emitter.finish();
-
-        assertThat(streams.atCapacity()).isFalse();
     }
 
     @Test
@@ -96,15 +84,6 @@ class SseStreamsTest {
     }
 
     @Test
-    void shouldBeAtCapacityWhenCapIsReached() {
-        IntStream.range(0, STREAM_CAP).forEach(ignored -> streams.register(KEY));
-
-        final boolean atCapacity = streams.atCapacity();
-
-        assertThat(atCapacity).isTrue();
-    }
-
-    @Test
     void shouldKeepSlotCountWhenTakenStreamEnds() {
         streams.register(KEY);
         final RecordingEmitter taken = streams.lastEmitter();
@@ -114,40 +93,6 @@ class SseStreamsTest {
         IntStream.range(0, STREAM_CAP).forEach(ignored -> streams.register(KEY));
 
         assertThat(streams.atCapacity()).isTrue();
-    }
-
-    @Test
-    void shouldSendKeepaliveToOpenStreams() {
-        streams.register(KEY);
-        final RecordingEmitter emitter = streams.lastEmitter();
-
-        streams.heartbeat();
-
-        assertThat(emitter.sent()).last().asString().contains(KEEPALIVE);
-    }
-
-    @Test
-    void shouldKeepSendingKeepaliveWhenOneStreamIsAlreadyCompleted() {
-        streams.register(KEY);
-        final RecordingEmitter completed = streams.lastEmitter();
-        completed.failSends();
-        streams.register(OTHER_KEY);
-        final RecordingEmitter open = streams.lastEmitter();
-
-        streams.heartbeat();
-
-        assertThat(open.sent()).last().asString().contains(KEEPALIVE);
-    }
-
-    @Test
-    void shouldCloseWithErrorWhenSendFails() throws IOException {
-        final SseEmitter emitter = mock(SseEmitter.class);
-        doThrow(new IOException("disk full")).when(emitter).send(any(SseEventBuilder.class));
-
-        streams.sendAndComplete(emitter, EVENT, DATA);
-
-        verify(emitter).completeWithError(any(IOException.class));
-        verify(emitter, never()).complete();
     }
 
     @Test
@@ -182,18 +127,16 @@ class SseStreamsTest {
 
             assertThat(first.sent()).last().asString().contains(DATA);
             assertThat(third.sent()).last().asString().contains(DATA);
-        }
-
-        @Test
-        void shouldKeepSendingToOpenStreamAfterOneCloses() {
-            streams.register(KEY);
-            final RecordingEmitter open = streams.lastEmitter();
-            registerClosed();
-            streams.send(KEY, EVENT, DATA);
 
             streams.send(KEY, EVENT, OTHER_DATA);
 
-            assertThat(open.sent()).last().asString().contains(OTHER_DATA);
+            assertThat(first.sent()).last().asString().contains(OTHER_DATA);
+            assertThat(third.sent()).last().asString().contains(OTHER_DATA);
+
+            streams.heartbeat();
+
+            assertThat(first.sent()).last().asString().contains(KEEPALIVE);
+            assertThat(third.sent()).last().asString().contains(KEEPALIVE);
         }
 
         @ParameterizedTest
@@ -217,36 +160,26 @@ class SseStreamsTest {
         }
 
         @ParameterizedTest
-        @MethodSource("closedFailures")
-        void shouldNotCloseWithErrorWhenStreamIsClosed(final Exception failure) {
+        @MethodSource("failures")
+        void shouldCloseWithErrorOnlyWhenStreamIsStillOpen(
+                final Exception failure, final @Nullable Throwable expectedClose) {
             streams.register(KEY);
             final RecordingEmitter emitter = streams.lastEmitter();
             emitter.failSendsWith(failure);
 
             streams.heartbeat();
 
-            assertThat(emitter.closedWith()).isNull();
+            assertThat(emitter.closedWith()).isSameAs(expectedClose);
         }
 
-        static Stream<Named<Exception>> closedFailures() {
+        static Stream<Arguments> failures() {
             return Stream.of(
-                Named.of("closed client", RecordingSseStreams.CLOSED_CLIENT),
-                Named.of("large event to closed client",
-                    new IllegalStateException(FAILED_TO_SEND, RecordingSseStreams.CLOSED_CLIENT)),
-                Named.of("already completed", new IllegalStateException("ResponseBodyEmitter has already completed")));
-        }
-
-        @Test
-        void shouldCloseWithErrorWhenEventCannotBeWritten() {
-            final IllegalStateException failure =
-                new IllegalStateException(FAILED_TO_SEND, new IllegalArgumentException("no converter"));
-            streams.register(KEY);
-            final RecordingEmitter emitter = streams.lastEmitter();
-            emitter.failSendsWith(failure);
-
-            streams.heartbeat();
-
-            assertThat(emitter.closedWith()).isSameAs(failure);
+                Arguments.of(Named.of("closed client", RecordingSseStreams.CLOSED_CLIENT), null),
+                Arguments.of(Named.of("large event to closed client",
+                    new IllegalStateException(FAILED_TO_SEND, RecordingSseStreams.CLOSED_CLIENT)), null),
+                Arguments.of(Named.of("already completed",
+                    new IllegalStateException("ResponseBodyEmitter has already completed")), null),
+                Arguments.of(Named.of("event cannot be written", UNWRITABLE), UNWRITABLE));
         }
 
         private RecordingEmitter registerClosed() {

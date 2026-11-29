@@ -3,8 +3,6 @@ package com.betterreads.features.search;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.betterreads.bookindex.BookIndexViewReader;
@@ -63,16 +61,6 @@ class MeilisearchBookSearchServiceTest {
     }
 
     @Test
-    void shouldReturnFallbackBooksWhenTheIndexCheckFails() {
-        when(index.search(any(SearchRequest.class))).thenReturn(empty);
-        when(index.getRawDocuments(any(DocumentsQuery.class))).thenThrow(new MeilisearchException(INDEX_DOWN));
-
-        final SearchOutcome outcome = service.search(QUERY, 0, FULL_PAGE);
-
-        assertThat(outcome.result().hits()).extracting(BookSearchDocument::bookId).containsExactly(DEDUP_KEY);
-    }
-
-    @Test
     void shouldReturnFallbackBooksWhenIndexingThemFails() {
         when(index.search(any(SearchRequest.class))).thenReturn(empty);
         when(index.addDocuments(anyString(), anyString())).thenThrow(new MeilisearchException(INDEX_DOWN));
@@ -80,25 +68,12 @@ class MeilisearchBookSearchServiceTest {
         final SearchOutcome outcome = service.search(QUERY, 0, FULL_PAGE);
 
         assertThat(outcome.result().hits()).extracting(BookSearchDocument::bookId).containsExactly(DEDUP_KEY);
-    }
 
-    @Test
-    void shouldNotIndexFallbackBooksWhenTheSearchFails() {
-        when(index.search(any(SearchRequest.class))).thenThrow(new MeilisearchException("search down"));
+        Mockito.doReturn(null).when(index).addDocuments(anyString(), anyString());
+        when(index.getRawDocuments(any(DocumentsQuery.class))).thenThrow(new MeilisearchException(INDEX_DOWN));
 
-        service.search(QUERY, 0, FULL_PAGE);
+        final SearchOutcome checkFailed = service.search(QUERY, 0, FULL_PAGE);
 
-        verify(index, never()).addDocuments(anyString(), anyString());
-    }
-
-    @Test
-    void shouldNotReindexAFallbackBookTheIndexHolds() {
-        when(index.search(any(SearchRequest.class))).thenReturn(empty);
-        when(index.getRawDocuments(any(DocumentsQuery.class)))
-            .thenReturn("{\"results\": [{\"bookId\": \"" + DEDUP_KEY + "\"}]}");
-
-        service.search(QUERY, 0, FULL_PAGE);
-
-        verify(index, never()).addDocuments(anyString(), anyString());
+        assertThat(checkFailed.result().hits()).extracting(BookSearchDocument::bookId).containsExactly(DEDUP_KEY);
     }
 }

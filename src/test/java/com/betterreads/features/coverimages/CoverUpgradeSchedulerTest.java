@@ -20,21 +20,16 @@ class CoverUpgradeSchedulerTest {
     private final Executor sameThread = Runnable::run;
 
     @Test
-    void shouldRunTheJobWhenEnabled() {
-        final CoverUpgradeScheduler scheduler = scheduler(true);
-
-        scheduler.scheduledUpgrade();
-
-        verify(job).upgrade();
-    }
-
-    @Test
     void shouldStayIdleWhenDisabled() {
         final CoverUpgradeScheduler scheduler = scheduler(false);
 
         scheduler.scheduledUpgrade();
 
         verify(job, never()).upgrade();
+
+        scheduler(true).scheduledUpgrade();
+
+        verify(job).upgrade();
     }
 
     private CoverUpgradeScheduler scheduler(final boolean enabled) {

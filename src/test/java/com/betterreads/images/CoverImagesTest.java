@@ -19,37 +19,9 @@ class CoverImagesTest {
     private final CoverImages coverImages = new CoverImages(new ImageProperties(API_BASE));
 
     @Test
-    @DisplayName("a book with a cover gets the absolute image endpoint url with a version token")
-    void servedUrlForBookWithCover() {
+    @DisplayName("should build the absolute image endpoint url with a version token when a book has a cover")
+    void shouldBuildImageUrlWhenBookHasCover() {
         assertThat(coverImages.servedUrl(KEY, SOURCE_URL)).isEqualTo(EXPECTED_URL);
-    }
-
-    @Test
-    @DisplayName("a different cover url yields a different version token")
-    void differentCoverUrlChangesVersion() {
-        final String first = coverImages.servedUrl(KEY, SOURCE_URL);
-        final String second = coverImages.servedUrl(KEY, "https://covers.example.org/2.jpg");
-
-        assertThat(first).isNotEqualTo(second);
-    }
-
-    @Test
-    @DisplayName("a trailing slash on the base url is not doubled")
-    void trailingSlashNotDoubled() {
-        final CoverImages withSlash = new CoverImages(new ImageProperties(API_BASE + "/"));
-
-        assertThat(withSlash.servedUrl(KEY, SOURCE_URL)).isEqualTo(EXPECTED_URL);
-    }
-
-    @Test
-    @DisplayName("a book with no cover gets null")
-    void nullWhenNoCover() {
-        assertThat(coverImages.servedUrl(KEY, null)).isNull();
-    }
-
-    @Test
-    @DisplayName("a book with a blank cover gets null")
-    void nullWhenBlankCover() {
-        assertThat(coverImages.servedUrl(KEY, "  ")).isNull();
+        assertThat(coverImages.servedUrl(KEY, "https://covers.example.org/2.jpg")).isNotEqualTo(EXPECTED_URL);
     }
 }

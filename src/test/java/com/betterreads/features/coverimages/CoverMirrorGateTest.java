@@ -74,38 +74,19 @@ class CoverMirrorGateTest extends CoverMirrorGateFixture {
     }
 
     @ParameterizedTest
-    @CsvSource({"1, 1", "3, 2"})
-    void shouldRetryAFailedCoverOnlyAfterTheWindow(final long minutesLater, final int mirrors) {
+    @CsvSource({"false, 1, 1", "false, 3, 2", "true, 1, 1", "true, 3, 2"})
+    void shouldRetryAFailedCoverOnlyAfterTheWindow(
+        final boolean mirrorThrows, final long minutesLater, final int mirrors) {
         final CoverMirrorGate gate = gate(LIMIT, MAX_WAIT, WAITERS);
-        when(coverMirror().mirror(ISBN, APPLE_COVER)).thenReturn(Optional.empty());
-        gate.mirror(ISBN, APPLE_COVER);
-        nanos().addAndGet(Duration.ofMinutes(minutesLater).toNanos());
-
-        gate.mirror(ISBN, APPLE_COVER);
-
-        verify(coverMirror(), times(mirrors)).mirror(ISBN, APPLE_COVER);
-    }
-
-    @Test
-    void shouldMirrorACoverAgainAfterASuccess() {
-        final CoverMirrorGate gate = gate(LIMIT, MAX_WAIT, WAITERS);
-        when(coverMirror().mirror(ISBN, APPLE_COVER)).thenReturn(Optional.of(OBJECT_KEY));
-        gate.mirror(ISBN, APPLE_COVER);
-
-        final Optional<String> again = gate.mirror(ISBN, APPLE_COVER);
-
-        assertThat(again).contains(OBJECT_KEY);
-        verify(coverMirror(), times(2)).mirror(ISBN, APPLE_COVER);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"1, 1", "3, 2"})
-    void shouldRetryACoverWhoseMirrorThrewOnlyAfterTheWindow(final long minutesLater, final int mirrors) {
-        final CoverMirrorGate gate = gate(LIMIT, MAX_WAIT, WAITERS);
-        when(coverMirror().mirror(ISBN, APPLE_COVER))
-            .thenThrow(new IllegalStateException(UNREADABLE))
-            .thenReturn(Optional.empty());
-        assertThatThrownBy(() -> gate.mirror(ISBN, APPLE_COVER)).isInstanceOf(IllegalStateException.class);
+        if (mirrorThrows) {
+            when(coverMirror().mirror(ISBN, APPLE_COVER))
+                .thenThrow(new IllegalStateException(UNREADABLE))
+                .thenReturn(Optional.empty());
+            assertThatThrownBy(() -> gate.mirror(ISBN, APPLE_COVER)).isInstanceOf(IllegalStateException.class);
+        } else {
+            when(coverMirror().mirror(ISBN, APPLE_COVER)).thenReturn(Optional.empty());
+            gate.mirror(ISBN, APPLE_COVER);
+        }
         nanos().addAndGet(Duration.ofMinutes(minutesLater).toNanos());
 
         gate.mirror(ISBN, APPLE_COVER);

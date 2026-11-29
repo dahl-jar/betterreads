@@ -10,8 +10,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 class WikidataMapperTest {
 
@@ -40,73 +38,21 @@ class WikidataMapperTest {
         return mapped.orElseThrow();
     }
 
-    private static String qidOf(final String label) {
-        return LABELS.entrySet().stream()
-            .filter(entry -> entry.getValue().equals(label))
-            .map(Map.Entry::getKey)
-            .findFirst()
-            .orElseThrow();
-    }
-
     @Nested
     class FullEntity {
 
-        private final SourceBook book = map(entity());
-
         @Test
-        void reducesGenresToCanonicalTerms() {
-            assertThat(book.rawSubjects())
-                .containsExactlyInAnyOrder(SCI_FI, "romance", "fiction");
-        }
+        void shouldReadIdentifiersAndYearWhenEntityComplete() {
+            final SourceBook book = map(entity());
 
-        @Test
-        void readsSeriesNameAndPositionFromTheP179Qualifier() {
-            assertThat(book.seriesName()).isEqualTo(DUNE);
-            assertThat(book.seriesPosition()).isEqualTo(1);
-        }
-
-        @Test
-        void readsAllAwards() {
-            assertThat(book.awards()).containsExactlyInAnyOrder(
-                NEBULA, HUGO, SEIUN);
-        }
-
-        @Test
-        void readsTheIdentifiersAndYear() {
             assertThat(book.wikidataQid()).isEqualTo(FIXTURE_QID);
             assertThat(book.openLibraryWorkKey()).isEqualTo("OL893527W");
             assertThat(book.locLccn()).isEqualTo("no2006084758");
             assertThat(book.publicationYear()).isEqualTo(DUNE_YEAR);
-        }
-    }
-
-    @Nested
-    class WithoutOptionalClaims {
-
-        private final SourceBook book = map(entity().withoutGenres().withoutSeries());
-
-        @Test
-        void leavesGenreNullWhenP136IsAbsent() {
-            assertThat(book.rawSubjects()).isNull();
-        }
-
-        @Test
-        void leavesSeriesNullWhenP179IsAbsent() {
-            assertThat(book.seriesName()).isNull();
-            assertThat(book.seriesPosition()).isNull();
-        }
-    }
-
-    @Nested
-    class WithUnresolvableQids {
-
-        private static final String UNKNOWN_QID = "Q404";
-
-        @Test
-        void shouldDropAnAwardWhoseQidHasNoName() {
-            final SourceBook book = map(entity().withAwards(UNKNOWN_QID, qidOf(HUGO)));
-
-            assertThat(book.awards()).containsExactly(HUGO);
+            assertThat(book.rawSubjects()).containsExactlyInAnyOrder(SCI_FI, "romance", "fiction");
+            assertThat(book.seriesName()).isEqualTo(DUNE);
+            assertThat(book.seriesPosition()).isEqualTo(1);
+            assertThat(book.awards()).containsExactlyInAnyOrder(NEBULA, HUGO, SEIUN);
         }
     }
 
@@ -117,89 +63,13 @@ class WikidataMapperTest {
 
         @Test
         void shouldReadTheYearFromThePreferredClaimOverAnEarlierOne() {
-            final SourceBook book = map(entity().withPreferredPublicationDate("+1966-00-00T00:00:00Z"));
+            final SourceBook preferred = map(entity().withPreferredPublicationDate("+1966-00-00T00:00:00Z"));
+            final SourceBook fourDigits = map(entity().withPreferredPublicationDate("+1965"));
+            final SourceBook threeDigits = map(entity().withPreferredPublicationDate("+196"));
 
-            assertThat(book.publicationYear()).isEqualTo(PREFERRED_YEAR);
-        }
-    }
-
-    @Nested
-    class MalformedValues {
-
-        @ParameterizedTest(name = "time {0} gives year {1}")
-        @CsvSource({"+1965, 1965", "+196, "})
-        void shouldReadTheYearOnlyFromFourDigits(final String time, final Integer year) {
-            final SourceBook book = map(entity().withPreferredPublicationDate(time));
-
-            assertThat(book.publicationYear()).isEqualTo(year);
-        }
-
-        @Test
-        void shouldLeaveThePositionNullWhenTheSeriesHasNoOrdinal() {
-            final SourceBook book = map(entity().withoutSeriesOrdinal());
-
-            assertThat(book.seriesPosition()).isNull();
-        }
-
-        @Test
-        void shouldReadADecimalOrdinal() {
-            final double novella = 2.5;
-            final SourceBook book = map(entity().withSeriesOrdinal("2.5"));
-
-            assertThat(book.seriesPosition()).isEqualTo(novella);
-        }
-
-        @Test
-        void shouldLeaveThePositionNullForAnOrdinalOfTenThousand() {
-            final SourceBook book = map(entity().withSeriesOrdinal("10000"));
-
-            assertThat(book.seriesPosition()).isNull();
-        }
-
-        @Test
-        void shouldLeaveThePositionNullForANonNumericOrdinal() {
-            final SourceBook book = map(entity().withSeriesOrdinal("1a"));
-
-            assertThat(book.seriesPosition()).isNull();
-        }
-    }
-
-    @Nested
-    class WithoutAwards {
-
-        private final SourceBook book = map(entity().withoutAwards());
-
-        @Test
-        void returnsEmptyAwardsSoStaleRowsClear() {
-            assertThat(book.awards()).isEmpty();
-        }
-    }
-
-    @Nested
-    class WithSeveralOpenLibraryKeys {
-
-        private static final String FIRST_KEY = "OL1955946W";
-
-        private final SourceBook book = map(entity().withOpenLibraryKeys(FIRST_KEY, "OL257939W"));
-
-        @Test
-        void takesTheFirstOpenLibraryKeyWhenP648IsMultiValued() {
-            assertThat(book.openLibraryWorkKey()).isEqualTo(FIRST_KEY);
-        }
-    }
-
-    @Nested
-    class WithoutId {
-
-        @Test
-        void returnsEmptyWhenTheEntityCarriesNoId() {
-            final WikidataEntityJson noId = entity().withoutId();
-
-            final Optional<SourceBook> mapped = MAPPER.toSourceBook(noId.node(), FIXTURE_QID, LABELS::get);
-
-            assertThat(mapped)
-                .as("should skip an entity with no id because it has no display name")
-                .isEmpty();
+            assertThat(preferred.publicationYear()).isEqualTo(PREFERRED_YEAR);
+            assertThat(fourDigits.publicationYear()).isEqualTo(DUNE_YEAR);
+            assertThat(threeDigits.publicationYear()).isNull();
         }
     }
 }

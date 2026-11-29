@@ -17,13 +17,6 @@ class SearchHitEmittersTest {
     private final SearchHitEmitters emitters = new SearchHitEmitters();
 
     @Test
-    void shouldListOpenQueriesByNormalizedKey() {
-        emitters.open(RAW_QUERY);
-
-        assertThat(emitters.openQueries()).containsExactly(QUERY_KEY);
-    }
-
-    @Test
     void shouldKeepStreamsOpenAfterPublishingHit() {
         emitters.open(RAW_QUERY);
 

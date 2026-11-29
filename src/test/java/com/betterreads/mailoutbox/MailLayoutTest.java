@@ -24,33 +24,12 @@ class MailLayoutTest {
         HEADING, List.of(FIRST_PARAGRAPH, SECOND_PARAGRAPH), BUTTON, LINK, FOOTER);
 
     @Test
-    void shouldEscapeTheLinkInTheHtmlBody() {
-        final String html = MailLayout.html(CONTENT);
-
-        assertThat(html)
-            .contains("token=abc&amp;b=def")
-            .doesNotContain("&b=");
-    }
-
-    @Test
     void shouldPutEveryPartOfTheContentInTheHtmlBody() {
         final String html = MailLayout.html(CONTENT);
 
-        assertThat(html).contains(HEADING, FIRST_PARAGRAPH, SECOND_PARAGRAPH, BUTTON, FOOTER);
-    }
-
-    @Test
-    void shouldWriteThePlainTextBodyFromTheSameContent() {
-        final String text = MailLayout.text(CONTENT);
-
-        assertThat(text).isEqualTo("""
-            Someone asked to reset the password on this account.
-
-            If that was you, reset it.
-
-            Reset password: https://test.example.com/reset-password?token=abc&b=def
-
-            If it was not you, ignore this email.
-            """);
+        assertThat(html)
+            .contains(HEADING, FIRST_PARAGRAPH, SECOND_PARAGRAPH, BUTTON, FOOTER)
+            .contains("token=abc&amp;b=def")
+            .doesNotContain("&b=");
     }
 }

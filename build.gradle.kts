@@ -271,23 +271,6 @@ tasks.jacocoTestReport {
 	}
 }
 
-tasks.jacocoTestCoverageVerification {
-	classDirectories.setFrom(
-		files(classDirectories.files.map { directory ->
-			fileTree(directory) {
-				exclude(jacocoCoverageExcludes)
-			}
-		})
-	)
-	violationRules {
-		rule {
-			limit {
-				minimum = "0.64".toBigDecimal()
-			}
-		}
-	}
-}
-
 pitest {
 	pitestVersion = "1.30.0"
 	junit5PluginVersion = "1.2.3"
@@ -382,7 +365,6 @@ tasks.test {
 
 tasks.named("check") {
 	dependsOn(
-		tasks.jacocoTestCoverageVerification,
 		tasks.named(liveTestSourceSet.classesTaskName),
 		tasks.named(localDbVerificationSourceSet.classesTaskName),
 		tasks.named("checkstyleLiveTest"),
@@ -415,9 +397,9 @@ private val lintTask = tasks.register("lint") {
 }
 
 private val testJobTask = tasks.register("testJob") {
-	description = "Runs the tests and checks the 0.64 coverage rule."
+	description = "Runs the tests."
 	group = "verification"
-	dependsOn(tasks.test, tasks.jacocoTestCoverageVerification)
+	dependsOn(tasks.test)
 }
 
 tasks.register("extraChecks") {

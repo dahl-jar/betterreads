@@ -8,53 +8,37 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class SingleBookFilterTest {
 
-    @ParameterizedTest(name = "\"{0}\" is not a single book")
+    @ParameterizedTest(name = "\"{0}\" is a single book: {1}")
     @CsvSource({
-        "'The Wheel of Time (Boxed Set #1)'",
-        "'The Wheel of Time, Books 1-4'",
-        "'The Complete Wheel of Time Series Set'",
-        "'The Sandman Volumes 1-10 Box'",
-        "'The Eye of the World (part 1/2)'",
-        "'The Way of Kings, Part 1'",
-        "'Rhythm of War Part One'",
-        "'The Stand: Part Two'"
+        "'The Wheel of Time (Boxed Set #1)', false",
+        "'The Wheel of Time, Books 1-4', false",
+        "'The Complete Wheel of Time Series Set', false",
+        "'The Sandman Volumes 1-10 Box', false",
+        "'The Eye of the World (part 1/2)', false",
+        "'The Way of Kings, Part 1', false",
+        "'Rhythm of War Part One', false",
+        "'The Stand: Part Two', false",
+        "'1984 (adaptation)', false",
+        "'Pride and Prejudice [adaptation]', false",
+        "'Animal Farm / Nineteen Eighty-Four', false",
+        "'SparkNotes for 1984', false",
+        "'Spark Notes Animal Farm', false",
+        "'CliffsNotes on Huxley''s Brave New World', false",
+        "'Brave New World: A Study Guide', false",
+        "'Summary of Dune', false",
+        "'Analysis of Fahrenheit 451', false",
+        "'The Eye of the World', true",
+        "'A Crown of Swords (The Wheel of Time, Book 7)', true",
+        "'New Spring', true",
+        "'The Great Hunt', true",
+        "'Pride and Prejudice', true",
+        "'Crime and Punishment', true",
+        "'Sense and Sensibility', true",
+        "'Brave New World Revisited', true",
+        "'Notes from Underground', true"
     })
-    @DisplayName("a boxed set, omnibus, or split-part edition is rejected")
-    void rejectsCollectionsAndSplits(final String title) {
-        assertThat(SingleBookFilter.isSingleBook(title)).isFalse();
-    }
-
-    @ParameterizedTest(name = "\"{0}\" is not a single book")
-    @CsvSource({
-        "'1984 (adaptation)'",
-        "'Pride and Prejudice [adaptation]'",
-        "'Animal Farm / Nineteen Eighty-Four'",
-        "'SparkNotes for 1984'",
-        "'Spark Notes Animal Farm'",
-        "'CliffsNotes on Huxley''s Brave New World'",
-        "'Brave New World: A Study Guide'",
-        "'Summary of Dune'",
-        "'Analysis of Fahrenheit 451'"
-    })
-    @DisplayName("an adaptation, slash-combo, or study aid is rejected")
-    void rejectsAdaptationsCombosAndStudyAids(final String title) {
-        assertThat(SingleBookFilter.isSingleBook(title)).isFalse();
-    }
-
-    @ParameterizedTest(name = "\"{0}\" is a single book")
-    @CsvSource({
-        "'The Eye of the World'",
-        "'A Crown of Swords (The Wheel of Time, Book 7)'",
-        "'New Spring'",
-        "'The Great Hunt'",
-        "'Pride and Prejudice'",
-        "'Crime and Punishment'",
-        "'Sense and Sensibility'",
-        "'Brave New World Revisited'",
-        "'Notes from Underground'"
-    })
-    @DisplayName("a single novel, including titles with conjunctions, is kept")
-    void keepsSingleNovels(final String title) {
-        assertThat(SingleBookFilter.isSingleBook(title)).isTrue();
+    @DisplayName("collections, splits, adaptations and study aids are rejected while single novels are kept")
+    void shouldKeepOnlySingleBooks(final String title, final boolean expected) {
+        assertThat(SingleBookFilter.isSingleBook(title)).isEqualTo(expected);
     }
 }

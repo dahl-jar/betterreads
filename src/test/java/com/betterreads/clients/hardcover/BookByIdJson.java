@@ -108,11 +108,6 @@ public final class BookByIdJson {
             .putObject("series").put("name", name).put("primary_books_count", primaryBooksCount);
     }
 
-    public BookByIdJson withoutBooks() {
-        ((ObjectNode) json.path("data")).putArray("books");
-        return this;
-    }
-
     public HardcoverBookNode node() {
         return Fixtures.convert(book(), HardcoverBookNode.class);
     }

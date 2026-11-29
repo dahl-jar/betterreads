@@ -15,9 +15,7 @@ import com.betterreads.clients.hardcover.SeriesBookJson;
 import com.betterreads.clients.hardcover.SeriesBooksJson;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -115,35 +113,9 @@ class HardcoverSeriesMapperTest {
         assertThat(series).extracting(SourceSeries::titleBook)
             .extracting(SourceBook::series, InstanceOfAssertFactories.list(SeriesEntry.class))
             .isEmpty();
-    }
-
-    @Nested
-    @DisplayName("compilation mark on the title book")
-    class CompilationMark {
-
-        @Test
-        void shouldMarkAProseCompilationTitleBook() {
-            final SeriesBooksJson rows = trilogy(FELLOWSHIP_READERS)
-                .with(row(FIRST, LOTR_ID, LOTR, LOTR_READERS).compilation());
-
-            final SourceSeries series = map(LOTR, rows);
-
-            assertThat(series).extracting(SourceSeries::titleBook)
-                .extracting(SourceBook::proseCompilation)
-                .isEqualTo(true);
-        }
-
-        @Test
-        void shouldLeaveAGraphicNovelCompilationTitleBookUnmarked() {
-            final SeriesBooksJson rows = trilogy(FELLOWSHIP_READERS)
-                .with(row(FIRST, LOTR_ID, LOTR, LOTR_READERS).compilation().comic());
-
-            final SourceSeries series = map(LOTR, rows);
-
-            assertThat(series).extracting(SourceSeries::titleBook)
-                .extracting(SourceBook::proseCompilation)
-                .isEqualTo(false);
-        }
+        assertThat(series).extracting(SourceSeries::titleBook)
+            .extracting(SourceBook::proseCompilation)
+            .isEqualTo(true);
     }
 
     @ParameterizedTest
@@ -156,6 +128,31 @@ class HardcoverSeriesMapperTest {
         final Optional<String> picked = titleBookId(rows);
 
         assertThat(picked).contains(String.valueOf(LOTR_ID));
+
+        final SeriesBooksJson fifthOfTop = trilogy(TOP_READERS)
+            .with(row(FIRST, LOTR_ID, LOTR, FIFTH_OF_TOP_READERS).compilation());
+        final SeriesBooksJson belowFifth = trilogy(TOP_READERS)
+            .with(row(FIRST, LOTR_ID, LOTR, BELOW_A_FIFTH_READERS).compilation());
+        final SeriesBooksJson noReaders = seriesBooks().withoutVolumes().withBookCount(PRIMARY_BOOKS)
+            .with(row(FIRST, FELLOWSHIP_ID, FELLOWSHIP, 0))
+            .with(row(SECOND, TOWERS_ID, TOWERS, 0))
+            .with(row(THIRD, KING_ID, KING, 0))
+            .with(row(FIRST, LOTR_ID, LOTR, LOTR_READERS).compilation());
+        final SeriesBooksJson otherTitle = trilogy(FELLOWSHIP_READERS)
+            .with(row(FIRST, OMNIBUS_ID, "The Hobbit and The Lord of the Rings", OMNIBUS_READERS).compilation());
+        final SeriesBooksJson audiobook = trilogy(FELLOWSHIP_READERS)
+            .with(row(FIRST, LOTR_ID, LOTR, LOTR_READERS).compilation().audiobook());
+        final SeriesBooksJson alreadyAVolume = seriesBooks().withoutVolumes()
+            .with(row(FIRST, DUNE_ID, DUNE, DUNE_READERS))
+            .with(row(FIRST, DUNE_EDITION_ID, DUNE, DUNE_EDITION_READERS))
+            .with(row(SECOND, MESSIAH_ID, "Dune Messiah", MESSIAH_READERS));
+
+        assertThat(titleBookId(fifthOfTop)).contains(String.valueOf(LOTR_ID));
+        assertThat(titleBookId(belowFifth)).isEmpty();
+        assertThat(titleBookId(noReaders)).isEmpty();
+        assertThat(titleBookId(otherTitle)).isEmpty();
+        assertThat(titleBookId(audiobook)).isEmpty();
+        assertThat(map(DUNE, alreadyAVolume)).extracting(SourceSeries::titleBook).isNull();
     }
 
     @ParameterizedTest
@@ -168,61 +165,6 @@ class HardcoverSeriesMapperTest {
         final SourceSeries series = Objects.requireNonNull(map(LOTR, rows));
 
         assertThat(series.titleBook()).extracting(SourceBook::isbn13).isEqualTo(expected);
-    }
-
-    @ParameterizedTest
-    @CsvSource(value = {FIFTH_OF_TOP_READERS + ", " + LOTR_ID, BELOW_A_FIFTH_READERS + ", none"}, nullValues = "none")
-    void shouldPickATitleBookOnlyFromAFifthOfTheTopReaders(final int readers, final @Nullable String expected) {
-        final SeriesBooksJson rows = trilogy(TOP_READERS).with(row(FIRST, LOTR_ID, LOTR, readers).compilation());
-
-        final Optional<String> picked = titleBookId(rows);
-
-        assertThat(picked).isEqualTo(Optional.ofNullable(expected));
-    }
-
-    @Test
-    void shouldSkipATitleBookWhenNoVolumeHasReaders() {
-        final SeriesBooksJson rows = seriesBooks().withoutVolumes().withBookCount(PRIMARY_BOOKS)
-            .with(row(FIRST, FELLOWSHIP_ID, FELLOWSHIP, 0))
-            .with(row(SECOND, TOWERS_ID, TOWERS, 0))
-            .with(row(THIRD, KING_ID, KING, 0))
-            .with(row(FIRST, LOTR_ID, LOTR, LOTR_READERS).compilation());
-
-        final SourceSeries series = map(LOTR, rows);
-
-        assertThat(series).extracting(SourceSeries::titleBook).isNull();
-    }
-
-    @Test
-    void shouldSkipATitleBookThatIsAlreadyAVolume() {
-        final SeriesBooksJson rows = seriesBooks().withoutVolumes()
-            .with(row(FIRST, DUNE_ID, DUNE, DUNE_READERS))
-            .with(row(FIRST, DUNE_EDITION_ID, DUNE, DUNE_EDITION_READERS))
-            .with(row(SECOND, MESSIAH_ID, "Dune Messiah", MESSIAH_READERS));
-
-        final SourceSeries series = map(DUNE, rows);
-
-        assertThat(series).extracting(SourceSeries::titleBook).isNull();
-    }
-
-    @Test
-    void shouldSkipAWellReadBookWithAnotherTitle() {
-        final SeriesBooksJson rows = trilogy(FELLOWSHIP_READERS)
-            .with(row(FIRST, OMNIBUS_ID, "The Hobbit and The Lord of the Rings", OMNIBUS_READERS).compilation());
-
-        final SourceSeries series = map(LOTR, rows);
-
-        assertThat(series).extracting(SourceSeries::titleBook).isNull();
-    }
-
-    @Test
-    void shouldSkipAnAudiobookTitleBook() {
-        final SeriesBooksJson rows = trilogy(FELLOWSHIP_READERS)
-            .with(row(FIRST, LOTR_ID, LOTR, LOTR_READERS).compilation().audiobook());
-
-        final SourceSeries series = map(LOTR, rows);
-
-        assertThat(series).extracting(SourceSeries::titleBook).isNull();
     }
 
     private static SeriesBookJson row(final double position, final long id, final String title, final int readers) {

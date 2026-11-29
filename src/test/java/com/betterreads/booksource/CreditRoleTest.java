@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -22,20 +23,12 @@ class CreditRoleTest {
         "writer of introduction, INTRODUCTION",
         "Foreword, INTRODUCTION",
         "Author, AUTHOR",
-        "screenwriter, AUTHOR"
+        "screenwriter, AUTHOR",
+        "Contributor, OTHER",
+        ", AUTHOR"
     })
-    void shouldMapRoleText(final String text, final CreditRole expected) {
+    void shouldMapRoleText(final @Nullable String text, final CreditRole expected) {
         assertThat(CreditRole.fromSourceText(text)).isEqualTo(expected);
-    }
-
-    @Test
-    void shouldMapNullToAuthor() {
-        assertThat(CreditRole.fromSourceText(null)).isEqualTo(CreditRole.AUTHOR);
-    }
-
-    @Test
-    void shouldMapUnknownToOther() {
-        assertThat(CreditRole.fromSourceText("Contributor")).isEqualTo(CreditRole.OTHER);
     }
 
     @Test

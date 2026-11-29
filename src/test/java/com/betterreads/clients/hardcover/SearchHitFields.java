@@ -26,10 +26,6 @@ public final class SearchHitFields {
         return hit -> hit.putObject(FEATURED_SERIES).put(POSITION, position).putObject("series").put("name", name);
     }
 
-    public static Consumer<ObjectNode> unnamedFeaturedSeries() {
-        return hit -> hit.putObject(FEATURED_SERIES).put(POSITION, 1.0);
-    }
-
     public static Consumer<ObjectNode> compilation(final @Nullable Integer category) {
         return hit -> hit.put(COMPILATION_FLAG, true).put("book_category_id", category);
     }
@@ -44,14 +40,6 @@ public final class SearchHitFields {
 
     public static Consumer<ObjectNode> noCompilationFlag() {
         return without(COMPILATION_FLAG);
-    }
-
-    public static Consumer<ObjectNode> noTitle() {
-        return without(BookSearchJson.TITLE);
-    }
-
-    public static Consumer<ObjectNode> noIsbns() {
-        return without(BookSearchJson.ISBNS);
     }
 
     public static Consumer<ObjectNode> noGenres() {

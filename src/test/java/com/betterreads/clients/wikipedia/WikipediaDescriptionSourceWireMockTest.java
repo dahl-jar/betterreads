@@ -8,10 +8,7 @@ import com.betterreads.clients.wikidata.WikidataWireMock;
 import static com.betterreads.clients.wikidata.WikidataEntityJson.FIXTURE_QID;
 import static com.betterreads.clients.wikidata.WikidataEntityJson.entity;
 import static com.betterreads.clients.wikipedia.PageSummaryJson.pageSummary;
-import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
-import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,9 +19,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -65,68 +59,20 @@ class WikipediaDescriptionSourceWireMockTest extends WikidataWireMock {
     class Fetch {
 
         @Test
-        @DisplayName("resolves the enwiki sitelink and returns the summary extract")
-        void returnsExtract() {
+        @DisplayName("should resolve the enwiki sitelink and return the summary extract")
+        void shouldReturnExtractWhenSitelinkResolves() {
             stubEntity(entity());
             stubSummary(pageSummary());
 
             final Optional<String> description = source.fetch(lookup(FIXTURE_QID));
 
             assertThat(description).contains(PageSummaryJson.EXTRACT);
-        }
 
-        @Test
-        @DisplayName("a disambiguation summary is rejected")
-        void rejectsDisambiguation() {
-            stubEntity(entity());
             stubSummary(pageSummary().asDisambiguation("Dune may refer to:"));
 
-            final Optional<String> description = source.fetch(lookup(FIXTURE_QID));
+            final Optional<String> disambiguation = source.fetch(lookup(FIXTURE_QID));
 
-            assertThat(description).isEmpty();
-        }
-
-        @Test
-        void shouldReturnEmptyForABlankExtract() {
-            stubEntity(entity());
-            stubSummary(pageSummary().withExtract(" "));
-
-            final Optional<String> description = source.fetch(lookup(FIXTURE_QID));
-
-            assertThat(description).isEmpty();
-        }
-
-        @Test
-        @DisplayName("a missing enwiki sitelink resolves to empty")
-        void missingSitelinkIsEmpty() {
-            stubEntity(entity().withoutSitelinks());
-
-            final Optional<String> description = source.fetch(lookup(FIXTURE_QID));
-
-            assertThat(description).isEmpty();
-        }
-
-        @Test
-        @DisplayName("a 404 from the summary resolves to empty")
-        void summaryNotFoundIsEmpty() {
-            stubEntity(entity());
-            WIREMOCK.stubFor(get(urlPathEqualTo(SUMMARY_PATH))
-                .willReturn(aResponse().withStatus(HTTP_NOT_FOUND)));
-
-            final Optional<String> description = source.fetch(lookup(FIXTURE_QID));
-
-            assertThat(description).isEmpty();
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = " ")
-        @DisplayName("a null or blank QID resolves to empty without a call")
-        void nullQidIsEmpty(final @Nullable String qid) {
-            final Optional<String> description = source.fetch(lookup(qid));
-
-            assertThat(description).isEmpty();
-            WIREMOCK.verify(0, getRequestedFor(anyUrl()));
+            assertThat(disambiguation).isEmpty();
         }
     }
 

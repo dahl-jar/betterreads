@@ -1,6 +1,5 @@
 package com.betterreads.clients.wikidata;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -19,14 +18,6 @@ public class WikidataWireMock extends WireMockFixture {
 
     protected static void stubEntity(final WikidataEntityJson entity) {
         WIREMOCK.stubFor(get(urlPathEqualTo(entityPath(entity.qid()))).willReturn(okJson(entity.entityData())));
-    }
-
-    protected static void stubRedirect(final String qid, final WikidataEntityJson target) {
-        WIREMOCK.stubFor(get(urlPathEqualTo(entityPath(qid))).willReturn(okJson(target.entityData())));
-    }
-
-    protected static void stubEntityStatus(final String qid, final int status) {
-        WIREMOCK.stubFor(get(urlPathEqualTo(entityPath(qid))).willReturn(aResponse().withStatus(status)));
     }
 
     protected static void stubSearch(final WikidataSearchJson search) {

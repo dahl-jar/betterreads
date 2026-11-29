@@ -6,7 +6,6 @@ import com.betterreads.clients.XmlDocuments;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 
 // PMD.TooManyMethods: fixture builder with one method per MODS field a test changes.
 @SuppressWarnings("PMD.TooManyMethods")
@@ -27,12 +26,6 @@ final class LocRecords {
     private static final String IDENTIFIER = "identifier";
 
     private static final String ISBN = "isbn";
-
-    private static final String DATE_ISSUED = "dateIssued";
-
-    private static final String ENCODING = "encoding";
-
-    private static final String POINT = "point";
 
     static final String SRU = "http://www.loc.gov/zing/srw/";
 
@@ -83,47 +76,11 @@ final class LocRecords {
         return withText("extent", extent);
     }
 
-    LocRecords withDateIssued(final String year, final @Nullable String encoding, final @Nullable String point) {
-        final Element date = elements(DATE_ISSUED).getFirst();
-        date.setTextContent(year);
-        date.removeAttribute(ENCODING);
-        date.removeAttribute(POINT);
-        if (encoding != null) {
-            date.setAttribute(ENCODING, encoding);
-        }
-        if (point != null) {
-            date.setAttribute(POINT, point);
-        }
-        return this;
-    }
-
-    LocRecords withAbstract(final String type, final String text) {
-        final Element summary = elements("abstract").getFirst();
-        summary.setAttribute(TYPE, type);
-        summary.setTextContent(text);
-        return this;
-    }
-
-    LocRecords withLanguageTerm(final String type, final String text) {
-        final Element term = elements("languageTerm").getFirst();
-        term.setAttribute(TYPE, type);
-        term.setTextContent(text);
-        return this;
-    }
-
     LocRecords withoutTitle() {
         final Element mods = record();
         elements(TITLE_INFO).stream()
             .filter(titleInfo -> mods.equals(titleInfo.getParentNode()))
             .forEach(mods::removeChild);
-        return this;
-    }
-
-    LocRecords withoutRecords() {
-        final Node records = document.getElementsByTagNameNS(SRU, "records").item(0);
-        while (records.hasChildNodes()) {
-            records.removeChild(records.getFirstChild());
-        }
         return this;
     }
 

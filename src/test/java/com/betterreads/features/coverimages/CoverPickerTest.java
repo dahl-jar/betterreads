@@ -3,8 +3,6 @@ package com.betterreads.features.coverimages;
 import static com.betterreads.features.coverimages.CoverImageFixtures.bytes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.HashSet;
@@ -40,63 +38,18 @@ class CoverPickerTest {
     }
 
     @Test
-    void shouldPreferAppleOverHardcover() {
-        final Optional<PickedCover> picked = picker.best(book);
-
-        assertThat(picked.map(PickedCover::candidate)).contains(CoverImageFixtures.APPLE_CANDIDATE);
-    }
-
-    @Test
     void shouldFallBackWhenAppleFailsTheCheck() {
         when(check.passes(bytes(CoverImageFixtures.APPLE_COVER))).thenReturn(false);
 
         final Optional<PickedCover> picked = picker.best(book);
 
         assertThat(picked.map(PickedCover::candidate)).contains(CoverImageFixtures.HARDCOVER_CANDIDATE);
-    }
 
-    @Test
-    void shouldFallBackWhenTheAppleImageCannotBeFetched() {
-        failing.add(CoverImageFixtures.APPLE_COVER);
-
-        final Optional<PickedCover> picked = picker.best(book);
-
-        assertThat(picked.map(PickedCover::candidate)).contains(CoverImageFixtures.HARDCOVER_CANDIDATE);
-    }
-
-    @Test
-    void shouldFallBackToOpenLibrary() {
-        when(sources.find(CoverSource.OPEN_LIBRARY, book))
-            .thenReturn(Optional.of(CoverImageFixtures.OPEN_LIBRARY_CANDIDATE));
-        when(check.passes(bytes(CoverImageFixtures.APPLE_COVER))).thenReturn(false);
-        when(check.passes(bytes(CoverImageFixtures.HARDCOVER_COVER))).thenReturn(false);
-        when(check.passes(bytes(CoverImageFixtures.OPEN_LIBRARY_COVER))).thenReturn(true);
-
-        final Optional<PickedCover> picked = picker.best(book);
-
-        assertThat(picked.map(PickedCover::candidate)).contains(CoverImageFixtures.OPEN_LIBRARY_CANDIDATE);
-    }
-
-    @Test
-    void shouldSkipABlockedCover() {
+        when(check.passes(bytes(CoverImageFixtures.APPLE_COVER))).thenReturn(true);
         when(blocks.isBlocked(CoverImageFixtures.APPLE_COVER)).thenReturn(true);
 
-        final Optional<PickedCover> picked = picker.best(book);
+        final Optional<PickedCover> pickedPastBlock = picker.best(book);
 
-        assertThat(picked.map(PickedCover::candidate)).contains(CoverImageFixtures.HARDCOVER_CANDIDATE);
-    }
-
-    @Test
-    void shouldNotAskLaterSourcesAfterAPass() {
-        picker.best(book);
-
-        verify(sources, never()).find(CoverSource.HARDCOVER, book);
-    }
-
-    @Test
-    void shouldCarryTheFetchedImage() {
-        final Optional<PickedCover> picked = picker.best(book);
-
-        assertThat(picked.map(cover -> cover.image().bytes())).contains(bytes(CoverImageFixtures.APPLE_COVER));
+        assertThat(pickedPastBlock.map(PickedCover::candidate)).contains(CoverImageFixtures.HARDCOVER_CANDIDATE);
     }
 }

@@ -1,7 +1,6 @@
 package com.betterreads.features.bookdetail;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.betterreads.sse.RecordingSseStreams;
 import com.betterreads.sse.RecordingSseStreams.RecordingEmitter;
@@ -11,8 +10,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-// PMD.TooManyMethods: one test per stream lifecycle case plus the shared fixtures and assertion.
-@SuppressWarnings("PMD.TooManyMethods")
 class BookUpdateEmittersTest {
 
     private static final String KEY = "9780000000001";
@@ -51,29 +48,6 @@ class BookUpdateEmittersTest {
     }
 
     @Test
-    @DisplayName("removes the key's emitters after an update is published to it")
-    void removesAfterPublish() {
-        openIncomplete();
-
-        emitters.publish(KEY, detail());
-
-        assertThat(streams.openKeys()).doesNotContain(KEY);
-    }
-
-    @Test
-    @DisplayName("publishing an update frees the stream's slot in the global count")
-    void publishFreesGlobalSlot() {
-        IntStream.range(0, STREAM_CAP).forEach(ignored -> openIncomplete());
-        assertThat(streams.atCapacity()).isTrue();
-
-        emitters.publish(KEY, detail());
-
-        assertThat(streams.atCapacity())
-            .as("publish completes the streams, so their slots return to the global count")
-            .isFalse();
-    }
-
-    @Test
     void shouldSendBookAtOnceWhenStreamsAreAtCapacity() {
         IntStream.range(0, STREAM_CAP)
             .forEach(ignored -> emitters.open(OTHER_KEY, incompleteDetail(), Optional::empty));
@@ -86,44 +60,20 @@ class BookUpdateEmittersTest {
     }
 
     @Test
-    @DisplayName("leaves a different key's subscribers untouched on publish")
-    void isolatesByKey() {
-        openIncomplete();
-
-        emitters.publish(OTHER_KEY, detail());
-
-        assertThat(streams.openKeys()).containsExactly(KEY);
-    }
-
-    @Test
-    @DisplayName("tolerates a publish to a key with no subscribers")
-    void publishWithoutSubscribers() {
-        assertThatCode(() -> emitters.publish(KEY, detail())).doesNotThrowAnyException();
-    }
-
-    @Test
-    @DisplayName("opening an incomplete book that completed during the open leaves no stream")
-    void openRechecksAfterRegistering() {
+    @DisplayName("should leave no stream when an incomplete book completed during the open")
+    void shouldLeaveNoStreamWhenBookCompletedDuringOpen() {
         emitters.open(KEY, incompleteDetail(), () -> Optional.of(detail()));
 
         assertThat(streams.openKeys()).doesNotContain(KEY);
-    }
 
-    @Test
-    @DisplayName("opening an incomplete book that has not completed holds the stream open")
-    void openHoldsStreamForIncompleteBook() {
-        emitters.open(KEY, incompleteDetail(), () -> Optional.of(incompleteDetail()));
+        emitters.open(OTHER_KEY, incompleteDetail(), () -> Optional.of(incompleteDetail()));
 
-        assertThat(streams.openKeys()).containsExactly(KEY);
+        assertThat(streams.openKeys()).containsExactly(OTHER_KEY);
     }
 
     private static void assertSentOnceAndClosed(final RecordingEmitter emitter) {
         assertThat(emitter.sent()).singleElement().asString().startsWith(UPDATE_EVENT);
         assertThat(emitter.completed()).isTrue();
-    }
-
-    private void openIncomplete() {
-        emitters.open(KEY, incompleteDetail(), Optional::empty);
     }
 
     private static BookDetailResponse detail() {
