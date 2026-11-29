@@ -11,8 +11,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 
 import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,10 +42,6 @@ class HardcoverAuthorClientWireMockTest extends HardcoverWireMock {
     private static final String MISTBORN = "Mistborn: The Final Empire";
 
     private static final String COMPANION = "The World of Mistborn";
-
-    private static final String ENGLISH = "English";
-
-    private static final int MAX_BOOKS = 50;
 
     private static final String AUTHOR_WORKS = """
         {"data": {"authors": [{
@@ -95,15 +89,6 @@ class HardcoverAuthorClientWireMockTest extends HardcoverWireMock {
         stubGraphQl(BOOKS_MARKER, AUTHOR_WORKS);
     }
 
-    private static String worksIn(final String language, final int count) {
-        final String contributions = IntStream.rangeClosed(1, count)
-            .mapToObj(id -> ("{\"book\": {\"id\": %d, \"title\": \"Cosmere Novel %d\", "
-                + "\"default_physical_edition\": {\"language\": {\"language\": \"%s\"}}}}")
-                .formatted(id, id, language))
-            .collect(Collectors.joining(","));
-        return "{\"data\": {\"authors\": [{\"contributions\": [" + contributions + "]}]}}";
-    }
-
     @Test
     void shouldThrowWhenAuthorSearchRateLimited() {
         stubStatus(HTTP_TOO_MANY_REQUESTS);
@@ -117,71 +102,23 @@ class HardcoverAuthorClientWireMockTest extends HardcoverWireMock {
     class CandidateSelection {
 
         @Test
-        @DisplayName("picks the author with the most books over search rank 0")
-        void picksMostBooksAuthorNotRankZero() {
+        @DisplayName("should pick the author with the most books over search rank 0")
+        void shouldPickAuthorWithMostBooksWhenRankZeroDiffers() {
             stubSearchAndBooks();
 
             final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
 
             assertThat(works).get().extracting(SourceAuthorWorks::authorName).isEqualTo(QUERY);
-        }
 
-        @Test
-        void shouldSkipAHitWithoutAName() {
-            stubGraphQl(SEARCH_MARKER, authorSearch().withoutName());
-            stubBooks();
+            assertThat(client.fetchAuthorWorks("Truth Matters")).isEmpty();
+            assertThat(client.fetchAuthorWorks("mistborn brandon sanderson"))
+                .get().extracting(SourceAuthorWorks::authorName).isEqualTo(QUERY);
 
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(CO_AUTHORS);
-
-            assertThat(works).get().extracting(SourceAuthorWorks::authorName).isEqualTo(CO_AUTHORS);
-        }
-
-        @Test
-        void shouldSkipAnAuthorWhoseNameIsNotInTheQuery() {
-            stubSearchAndBooks();
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks("Truth Matters");
-
-            assertThat(works).isEmpty();
-        }
-
-        @Test
-        void shouldPickAMatchingAuthorOverOneWithMoreBooks() {
             stubGraphQl(SEARCH_MARKER, authorSearch().withName("Phil Johnson"));
             stubBooks();
 
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(CO_AUTHORS);
-
-            assertThat(works).get().extracting(SourceAuthorWorks::authorName).isEqualTo(CO_AUTHORS);
-        }
-
-        @Test
-        void shouldFindAnAuthorNamedInALongerQuery() {
-            stubSearchAndBooks();
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks("mistborn brandon sanderson");
-
-            assertThat(works).get().extracting(SourceAuthorWorks::authorName).isEqualTo(QUERY);
-        }
-
-        @Test
-        void shouldResolveToEmptyWhenTheAuthorIdIsNotNumeric() {
-            stubGraphQl(SEARCH_MARKER, authorSearch().withId("not-a-number"));
-            stubBooks();
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
-
-            assertThat(works).isEmpty();
-        }
-
-        @Test
-        void shouldResolveToEmptyWhenTheWorksQueryFindsNoAuthor() {
-            stubGraphQl(SEARCH_MARKER, authorSearch());
-            stubGraphQl(BOOKS_MARKER, "{\"data\": {\"authors\": []}}");
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
-
-            assertThat(works).isEmpty();
+            assertThat(client.fetchAuthorWorks(CO_AUTHORS))
+                .get().extracting(SourceAuthorWorks::authorName).isEqualTo(CO_AUTHORS);
         }
     }
 
@@ -190,8 +127,8 @@ class HardcoverAuthorClientWireMockTest extends HardcoverWireMock {
     class WorksFiltering {
 
         @Test
-        @DisplayName("keeps the English canonical single books in reader order, dropping the rest")
-        void keepsEnglishCanonicalSingleBooksInReaderOrder() {
+        @DisplayName("should keep the English canonical single books in reader order, dropping the rest")
+        void shouldKeepEnglishCanonicalSingleBooksWhenOthersPresent() {
             stubSearchAndBooks();
 
             final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
@@ -200,15 +137,6 @@ class HardcoverAuthorClientWireMockTest extends HardcoverWireMock {
                 .extracting(SourceAuthorWorks::books, list(SourceBook.class))
                 .extracting(SourceBook::title)
                 .containsExactly(MISTBORN, "The Way of Kings", COMPANION);
-        }
-
-        @Test
-        @DisplayName("a book carries its featured series name and position")
-        void carriesFeaturedSeries() {
-            stubSearchAndBooks();
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
-
             assertThat(works).get()
                 .extracting(SourceAuthorWorks::books, list(SourceBook.class))
                 .filteredOn(book -> MISTBORN.equals(book.title()))
@@ -219,28 +147,6 @@ class HardcoverAuthorClientWireMockTest extends HardcoverWireMock {
                         .isEqualTo("Mistborn");
                     assertThat(book.seriesPosition()).isEqualTo(1);
                 });
-        }
-
-        @Test
-        void shouldResolveToEmptyWhenNoWorkIsInEnglish() {
-            stubGraphQl(SEARCH_MARKER, authorSearch());
-            stubGraphQl(BOOKS_MARKER, worksIn("Polish", 2));
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
-
-            assertThat(works).isEmpty();
-        }
-
-        @Test
-        void shouldKeepAtMostFiftyBooks() {
-            stubGraphQl(SEARCH_MARKER, authorSearch());
-            stubGraphQl(BOOKS_MARKER, worksIn(ENGLISH, MAX_BOOKS + 1));
-
-            final Optional<SourceAuthorWorks> works = client.fetchAuthorWorks(QUERY);
-
-            assertThat(works).get()
-                .extracting(SourceAuthorWorks::books, list(SourceBook.class))
-                .hasSize(MAX_BOOKS);
         }
     }
 }

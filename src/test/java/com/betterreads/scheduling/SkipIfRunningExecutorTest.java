@@ -13,11 +13,15 @@ import org.junit.jupiter.api.Test;
 
 class SkipIfRunningExecutorTest {
 
+    private static final int AFTER_FAILURE_RUNS = 3;
+
+    private static final int AFTER_REJECTION_RUNS = 4;
+
     private final Executor sameThread = Runnable::run;
 
     @Test
-    @DisplayName("skips a job submitted while one is running")
-    void skipsJobSubmittedWhileRunning() {
+    @DisplayName("should skip a job submitted while one is running")
+    void shouldSkipJobWhenOneIsRunning() {
         final SkipIfRunningExecutor executor = new SkipIfRunningExecutor(sameThread);
         final AtomicBoolean innerStarted = new AtomicBoolean();
         final Runnable resubmitting = () -> innerStarted.set(executor.tryRun(() -> { }));
@@ -29,50 +33,33 @@ class SkipIfRunningExecutorTest {
     }
 
     @Test
-    @DisplayName("runs a second job after the first completes")
-    void runsSecondJobAfterFirstCompletes() {
-        final SkipIfRunningExecutor executor = new SkipIfRunningExecutor(sameThread);
-        final AtomicInteger runs = new AtomicInteger();
-
-        executor.tryRun(runs::incrementAndGet);
-        final boolean secondStarted = executor.tryRun(runs::incrementAndGet);
-
-        assertThat(secondStarted).isTrue();
-        assertThat(runs).hasValue(2);
-    }
-
-    @Test
-    @DisplayName("runs a second job after the first throws")
-    void runsSecondJobAfterFirstThrows() {
-        final SkipIfRunningExecutor executor = new SkipIfRunningExecutor(sameThread);
-        final Runnable failing = () -> {
-            throw new IllegalStateException("job failed");
-        };
-
-        assertThatThrownBy(() -> executor.tryRun(failing)).isInstanceOf(IllegalStateException.class);
-
-        final AtomicBoolean secondRan = new AtomicBoolean();
-        executor.tryRun(() -> secondRan.set(true));
-        assertThat(secondRan).isTrue();
-    }
-
-    @Test
-    @DisplayName("runs a second job after the delegate rejects the first")
-    void runsSecondJobAfterDelegateRejectsFirst() {
-        final AtomicInteger submissions = new AtomicInteger();
-        final Executor rejectingFirst = task -> {
-            if (submissions.incrementAndGet() == 1) {
+    @DisplayName("should run the next job when the previous one completed, threw or was rejected")
+    void shouldRunNextJobWhenPreviousEnded() {
+        final AtomicBoolean rejectNext = new AtomicBoolean();
+        final Executor delegate = task -> {
+            if (rejectNext.getAndSet(false)) {
                 throw new RejectedExecutionException("queue full");
             }
             task.run();
         };
-        final SkipIfRunningExecutor executor = new SkipIfRunningExecutor(rejectingFirst);
+        final SkipIfRunningExecutor executor = new SkipIfRunningExecutor(delegate);
+        final AtomicInteger runs = new AtomicInteger();
+        final Runnable failing = () -> {
+            throw new IllegalStateException("job failed");
+        };
 
-        assertThatThrownBy(() -> executor.tryRun(() -> { }))
+        executor.tryRun(runs::incrementAndGet);
+        assertThat(executor.tryRun(runs::incrementAndGet)).isTrue();
+        assertThat(runs).hasValue(2);
+
+        assertThatThrownBy(() -> executor.tryRun(failing)).isInstanceOf(IllegalStateException.class);
+        assertThat(executor.tryRun(runs::incrementAndGet)).isTrue();
+        assertThat(runs).hasValue(AFTER_FAILURE_RUNS);
+
+        rejectNext.set(true);
+        assertThatThrownBy(() -> executor.tryRun(runs::incrementAndGet))
             .isInstanceOf(RejectedExecutionException.class);
-
-        final AtomicBoolean secondRan = new AtomicBoolean();
-        executor.tryRun(() -> secondRan.set(true));
-        assertThat(secondRan).isTrue();
+        assertThat(executor.tryRun(runs::incrementAndGet)).isTrue();
+        assertThat(runs).hasValue(AFTER_REJECTION_RUNS);
     }
 }

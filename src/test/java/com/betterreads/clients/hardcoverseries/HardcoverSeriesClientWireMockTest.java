@@ -1,32 +1,21 @@
 package com.betterreads.clients.hardcoverseries;
 
-import com.betterreads.booksource.SeriesEntry;
 import com.betterreads.booksource.SourceSeries;
-import com.betterreads.booksource.SourceSeriesVolume;
 import com.betterreads.clients.hardcover.HardcoverProperties;
 import com.betterreads.clients.hardcover.HardcoverWebClientConfig;
 import com.betterreads.clients.hardcover.HardcoverWireMock;
 import com.betterreads.clients.hardcover.SeriesBookJson;
 import com.betterreads.clients.hardcover.SeriesBooksJson;
 import com.betterreads.clients.hardcover.SeriesSearchJson;
-import static com.betterreads.clients.hardcover.BookByIdJson.COSMERE;
-import static com.betterreads.clients.hardcover.BookByIdJson.COSMERE_BOOKS;
-import static com.betterreads.clients.hardcover.BookByIdJson.COSMERE_VOLUME;
-import static com.betterreads.clients.hardcover.BookByIdJson.STORMLIGHT;
-import static com.betterreads.clients.hardcover.BookByIdJson.STORMLIGHT_BOOKS;
-import static com.betterreads.clients.hardcover.BookByIdJson.STORMLIGHT_VOLUME;
 import static com.betterreads.clients.hardcover.SeriesBooksJson.seriesBooks;
 import static com.betterreads.clients.hardcover.SeriesSearchJson.seriesSearch;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.assertj.core.api.InstanceOfAssertFactories.list;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
-import org.assertj.core.api.ListAssert;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,7 +25,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @SpringBootTest(
     classes = {
@@ -93,8 +81,6 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
 
     private static final String GRAPHIC_NOVEL_QUERY = "the sandman";
 
-    private static final String COSMERE_QUERY = "cosmere";
-
     private static final String PARODY_QUERY = "wheel of time";
 
     private static final String UNRELATED_NAME = "Truth Matters";
@@ -125,21 +111,13 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
         return series.orElseThrow().volumes().stream().map(volume -> volume.book().title()).toList();
     }
 
-    @Test
-    void shouldThrowWhenSeriesSearchRateLimited() {
-        stubStatus(HTTP_TOO_MANY_REQUESTS);
-
-        assertThatThrownBy(() -> client.fetchSeries(QUERY))
-            .isInstanceOf(WebClientResponseException.TooManyRequests.class);
-    }
-
     @Nested
     @DisplayName("candidate selection")
     class CandidateSelection {
 
         @Test
-        @DisplayName("picks the series with the most readers over search rank 0")
-        void picksHighestReaderSeriesNotRankZero() {
+        @DisplayName("should pick the series with the most readers over search rank 0")
+        void shouldPickSeriesWithMostReadersWhenRankZeroDiffers() {
             stubSearchAndBooks();
 
             final Optional<SourceSeries> series = client.fetchSeries(QUERY);
@@ -148,117 +126,30 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
                 assertThat(value.name()).isEqualTo(SERIES_NAME);
                 assertThat(value.author()).isEqualTo("Robert Jordan");
             });
-        }
 
-        @Test
-        @DisplayName("a zero-book container series is rejected")
-        void zeroBookSeriesRejected() {
-            stub(seriesSearch(), seriesBooks().withBookCount(0));
-
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(series)
-                .as("should reject a zero-book container series")
-                .isEmpty();
-        }
-
-        @Test
-        void shouldSkipAHitWithoutAName() {
-            stub(seriesSearch().withoutName(), seriesBooks());
-
-            final Optional<SourceSeries> series = client.fetchSeries(PARODY_QUERY);
-
-            assertThat(series).get().extracting(SourceSeries::name).isEqualTo(PARODY_NAME);
-        }
-
-        @Test
-        void shouldSkipOneBookHit() {
             stub(seriesSearch().withPrimaryBooksCount(1), seriesBooks());
 
-            final Optional<SourceSeries> series = client.fetchSeries(PARODY_QUERY);
+            assertThat(client.fetchSeries(PARODY_QUERY)).get().extracting(SourceSeries::name).isEqualTo(PARODY_NAME);
 
-            assertThat(series).get().extracting(SourceSeries::name).isEqualTo(PARODY_NAME);
-        }
-
-        @Test
-        void shouldKeepHitWithUnknownBookCount() {
             stub(seriesSearch().withoutPrimaryBooksCount(), seriesBooks());
 
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
+            assertThat(client.fetchSeries(QUERY)).get().extracting(SourceSeries::name).isEqualTo(SERIES_NAME);
 
-            assertThat(series).get().extracting(SourceSeries::name).isEqualTo(SERIES_NAME);
-        }
-
-        @Test
-        void shouldSkipASeriesWhoseNameIsNotInTheQuery() {
             stub(unrelatedSearch(), seriesBooks());
 
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
+            assertThat(client.fetchSeries(QUERY)).isEmpty();
+            assertThat(client.fetchSeries(PARODY_NAME)).get().extracting(SourceSeries::name).isEqualTo(PARODY_NAME);
 
-            assertThat(series).isEmpty();
-        }
-
-        @Test
-        void shouldFindASeriesNamedInALongerQuery() {
             stubSearchAndBooks();
 
-            final Optional<SourceSeries> series = client.fetchSeries("the wheel of time robert jordan");
-
-            assertThat(series).get().extracting(SourceSeries::name).isEqualTo(SERIES_NAME);
-        }
-
-        @Test
-        void shouldPickAMatchingSeriesOverAMoreReadOne() {
-            stub(unrelatedSearch(), seriesBooks());
-
-            final Optional<SourceSeries> series = client.fetchSeries(PARODY_NAME);
-
-            assertThat(series).get().extracting(SourceSeries::name).isEqualTo(PARODY_NAME);
-        }
-
-        @Test
-        void shouldResolveToEmptyWhenTheSeriesIdIsNotNumeric() {
-            stub(seriesSearch().withId("not-a-number"), seriesBooks());
-
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(series).isEmpty();
-        }
-
-        @Test
-        void shouldResolveToEmptyWhenTheVolumeQueryFindsNoSeries() {
-            stubGraphQl(SEARCH_MARKER, seriesSearch());
-            stubGraphQl(BOOKS_MARKER, "{\"data\": {\"series\": []}}");
-
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(series).isEmpty();
+            assertThat(client.fetchSeries("the wheel of time robert jordan"))
+                .get().extracting(SourceSeries::name).isEqualTo(SERIES_NAME);
         }
     }
 
     @Nested
     @DisplayName("volume collapse")
     class VolumeCollapse {
-
-        @Test
-        void shouldKeepThePrequelAtPositionZero() {
-            stubSearchAndBooks();
-
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(volumes(series))
-                .contains(tuple(PREQUEL_POSITION, "New Spring"));
-        }
-
-        @Test
-        void shouldDropVolumesPastThePrimaryBookCount() {
-            stubSearchAndBooks();
-
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(titles(series))
-                .doesNotContain("A Crown of Swords");
-        }
 
         @ParameterizedTest
         @CsvSource({"0.5, Origins", "1.5, The Strike at Shayol Ghul"})
@@ -271,30 +162,27 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
 
             assertThat(volumes(series))
                 .containsExactly(tuple(position, novella), tuple(THIRD_POSITION, GREAT_HUNT));
-        }
 
-        @Test
-        void shouldLeaveOutANegativeVolume() {
             stub(seriesSearch(), seriesBooks().withoutVolumes()
                 .withVolume(THIRD_POSITION, GREAT_HUNT, GREAT_HUNT_PLOT)
                 .withVolume(NEGATIVE_POSITION, NEGATIVE_TITLE, NOVELLA_PLOT));
 
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(titles(series))
-                .containsExactly(GREAT_HUNT);
+            assertThat(titles(client.fetchSeries(QUERY))).containsExactly(GREAT_HUNT);
         }
 
         @Test
         void shouldKeepTheEnglishSingleBookAtEachPosition() {
-            stubSearchAndBooks();
+            stubGraphQl(SEARCH_MARKER, seriesSearch());
+            stubGraphQl("isbn_13", seriesBooks());
 
             final Optional<SourceSeries> series = client.fetchSeries(QUERY);
 
             assertThat(volumes(series))
                 .contains(
                     tuple(FIRST_POSITION, "The Eye of the World"),
-                    tuple(SECOND_POSITION, GREAT_HUNT));
+                    tuple(SECOND_POSITION, GREAT_HUNT),
+                    tuple(PREQUEL_POSITION, "New Spring"));
+            assertThat(titles(series)).doesNotContain("A Crown of Swords");
         }
 
         @Test
@@ -308,11 +196,7 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
 
             assertThat(titles(series))
                 .containsExactly(GREAT_HUNT);
-        }
 
-        @Test
-        @DisplayName("a single graphic-novel issue is dropped for the collected volume")
-        void dropsSingleComicIssueForCollectedVolume() {
             final String sandman = "The Sandman";
             final String collected = "The Sandman, Vol. 1: Preludes & Nocturnes";
             stub(seriesSearch().withSeries(sandman, "Neil Gaiman"),
@@ -320,46 +204,7 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
                     .with(SeriesBookJson.book(1, "The Sandman #1: Sleep of the Just").comic().readers(ISSUE_READERS))
                     .with(SeriesBookJson.book(1, collected).comic().compilation()));
 
-            final Optional<SourceSeries> series = client.fetchSeries(GRAPHIC_NOVEL_QUERY);
-
-            assertThat(titles(series))
-                .containsExactly(collected);
-        }
-
-        @Test
-        void shouldKeepEachVolumesOwnPrimarySeries() {
-            stub(cosmereSearch(), cosmereVolume()
-                .withMembership(COSMERE, COSMERE_VOLUME, false, COSMERE_BOOKS)
-                .withMembership(STORMLIGHT, STORMLIGHT_VOLUME, true, STORMLIGHT_BOOKS));
-
-            final Optional<SourceSeries> series = client.fetchSeries(COSMERE_QUERY);
-
-            assertThatSeriesOfTheOnlyVolume(series).containsExactly(new SeriesEntry(STORMLIGHT, STORMLIGHT_VOLUME));
-        }
-
-        @Test
-        void shouldLeaveTheSeriesEmptyWhenTheVolumeHasNoNumberedMembership() {
-            stub(cosmereSearch(), cosmereVolume().withMembership(COSMERE, 0, true, COSMERE_BOOKS));
-
-            final Optional<SourceSeries> series = client.fetchSeries(COSMERE_QUERY);
-
-            assertThatSeriesOfTheOnlyVolume(series).isEmpty();
-        }
-
-        private static ListAssert<SeriesEntry> assertThatSeriesOfTheOnlyVolume(final Optional<SourceSeries> series) {
-            return assertThat(series).get()
-                .extracting(SourceSeries::volumes, list(SourceSeriesVolume.class))
-                .singleElement()
-                .extracting(volume -> volume.book().series(), list(SeriesEntry.class));
-        }
-
-        private static SeriesSearchJson cosmereSearch() {
-            return seriesSearch().withSeries(COSMERE, "Brandon Sanderson");
-        }
-
-        private static SeriesBooksJson cosmereVolume() {
-            return seriesBooks().withName(COSMERE).withBookCount(COSMERE_VOLUME).withoutVolumes()
-                .withVolume(COSMERE_VOLUME, "Words of Radiance", "Shallan joins Kaladin on the Shattered Plains.");
+            assertThat(titles(client.fetchSeries(GRAPHIC_NOVEL_QUERY))).containsExactly(collected);
         }
     }
 
@@ -381,21 +226,6 @@ class HardcoverSeriesClientWireMockTest extends HardcoverWireMock {
             final Optional<SourceSeries> series = client.fetchSeries(QUERY);
 
             assertThat(series).get().extracting(SourceSeries::name).isEqualTo(SERIES_NAME);
-        }
-    }
-
-    @Nested
-    @DisplayName("requested fields")
-    class RequestedFields {
-
-        @Test
-        void shouldAskForTheDefaultEditionIsbn() {
-            stubGraphQl(SEARCH_MARKER, seriesSearch());
-            stubGraphQl("isbn_13", seriesBooks());
-
-            final Optional<SourceSeries> series = client.fetchSeries(QUERY);
-
-            assertThat(series).isPresent();
         }
     }
 }

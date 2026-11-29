@@ -3,11 +3,10 @@ package com.betterreads.features.descriptionbackfill;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,7 +27,6 @@ import com.betterreads.testsupport.Books;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -46,6 +44,12 @@ class DescriptionBackfillServiceTest {
     private static final long BOOK_ID = 7L;
 
     private static final long OTHER_BOOK_ID = 99L;
+
+    private static final long THIRD_BOOK_ID = 3L;
+
+    private static final long DELETED_BOOK_ID = 4L;
+
+    private static final int THREE_BOOKS = 3;
 
     private static final String DEDUP_KEY = "OL1W";
 
@@ -77,105 +81,43 @@ class DescriptionBackfillServiceTest {
         new DescriptionBackfillService(books, catalog, selector, cacheManager);
 
     @Test
-    @DisplayName("writes a stronger description and evicts the cached detail")
-    void writesImprovedDescription() {
-        final Book book = bookWithId(BOOK_ID);
-        stubThinSlice(List.of(book));
-        stubImprovement();
-
-        service.backfillSlice();
-
-        verify(books).updateDescription(eq(BOOK_ID), eq(STRONG), any(OffsetDateTime.class));
-        verify(bookDetails).evict(DEDUP_KEY);
-    }
-
-    @Test
-    @DisplayName("stamps a book the sources cannot improve as checked without writing a description")
-    void stampsUnimprovableBook() {
-        stubUnimproved(bookWithId(BOOK_ID));
-
-        service.backfillSlice();
-
-        verify(books).markDescriptionChecked(eq(BOOK_ID), any(OffsetDateTime.class));
-        verify(books, never()).updateDescription(anyLong(), any(), any(OffsetDateTime.class));
-    }
-
-    @Test
-    @DisplayName("one failing book does not stop the rest of the slice")
-    void oneFailureDoesNotStopTheRest() {
+    @DisplayName("should write a stronger description, evict the cache, stamp unimprovable books and survive a failure")
+    void shouldWriteDescriptionWhenStronger() {
         final Book failing = bookWithId(BOOK_ID);
-        final Book ok = bookWithId(OTHER_BOOK_ID);
-        stubThinSlice(List.of(failing, ok));
+        final Book improved = bookWithId(OTHER_BOOK_ID);
+        final Book unimprovable = bookWithSourceIds(THIRD_BOOK_ID);
+        stubThinSlice(List.of(failing, improved, unimprovable));
         when(selector.bestDescription(any(DescriptionLookup.class), any()))
             .thenThrow(new DataAccessResourceFailureException("boom"))
-            .thenReturn(Optional.of(STRONG));
+            .thenReturn(Optional.of(STRONG))
+            .thenReturn(Optional.empty());
         when(cacheManager.getCache(BookDetailCache.NAME)).thenReturn(bookDetails);
 
         service.backfillSlice();
 
         verify(books).updateDescription(eq(OTHER_BOOK_ID), eq(STRONG), any(OffsetDateTime.class));
-    }
-
-    @Test
-    @DisplayName("the lookup carries the row's identifiers, title and first author")
-    void lookupCarriesTheRowsSourceIds() {
-        final Book book = bookWithId(BOOK_ID);
-        final SourceBook.Builder source = SourceBook.builder(BookFieldSource.WIKIDATA);
-        source.title(TITLE);
-        source.description(WEAK);
-        source.isbn13(ISBN);
-        source.wikidataQid(QID);
-        source.openLibraryWorkKey(WORK_KEY);
-        source.hardcoverId(HARDCOVER_ID);
-        book.applyFrom(source.build());
-        book.replaceCredits(List.of(new ResolvedCredit(Books.author(AUTHOR), CreditRole.AUTHOR)));
-        stubUnimproved(book);
-
-        service.backfillSlice();
-
+        verify(bookDetails).evict(DEDUP_KEY);
+        verify(books).markDescriptionChecked(eq(THIRD_BOOK_ID), any(OffsetDateTime.class));
+        verify(books, never()).updateDescription(eq(THIRD_BOOK_ID), any(), any(OffsetDateTime.class));
         final ArgumentCaptor<DescriptionLookup> lookup = ArgumentCaptor.forClass(DescriptionLookup.class);
-        verify(selector).bestDescription(lookup.capture(), eq(WEAK));
-        assertThat(lookup.getValue())
+        verify(selector, times(THREE_BOOKS)).bestDescription(lookup.capture(), eq(WEAK));
+        assertThat(lookup.getAllValues().get(2))
             .isEqualTo(new DescriptionLookup(QID, ISBN, TITLE, AUTHOR, WORK_KEY, HARDCOVER_ID));
     }
 
     @Test
-    @DisplayName("the full sweep walks every page until an empty page ends it")
-    void fullSweepWalksAllPages() {
+    @DisplayName("should walk every page in the full sweep until an empty page ends it")
+    void shouldWalkAllPagesWhenFullSweep() {
         final Book first = bookWithId(1L);
         final Book second = bookWithId(2L);
-        stubKeyedPage(0, List.of(1L), List.of(first));
-        stubKeyedPage(1, List.of(2L), List.of(second));
+        stubKeyedPage(0, List.of(DELETED_BOOK_ID), List.of());
+        stubKeyedPage(1, List.of(1L), List.of(first));
+        stubKeyedPage(2, List.of(2L), List.of(second));
         stubImprovement();
 
         service.fullSweep();
 
         verify(books).updateDescription(eq(1L), eq(STRONG), any(OffsetDateTime.class));
-        verify(books).updateDescription(eq(2L), eq(STRONG), any(OffsetDateTime.class));
-    }
-
-    @Test
-    void shouldBackfillInRankOrder() {
-        final List<Long> ranked = List.of(OTHER_BOOK_ID, BOOK_ID);
-        when(books.findIdsWithThinDescription(anyInt(), any(Pageable.class))).thenReturn(ranked);
-        when(catalog.findByBookIdIn(ranked)).thenReturn(List.of(bookWithId(BOOK_ID), bookWithId(OTHER_BOOK_ID)));
-        when(selector.bestDescription(any(DescriptionLookup.class), any())).thenReturn(Optional.empty());
-        final InOrder order = inOrder(books);
-
-        service.backfillSlice();
-
-        order.verify(books).markDescriptionChecked(eq(OTHER_BOOK_ID), any(OffsetDateTime.class));
-        order.verify(books).markDescriptionChecked(eq(BOOK_ID), any(OffsetDateTime.class));
-    }
-
-    @Test
-    void shouldKeepSweepingPastPageOfDeletedBooks() {
-        stubKeyedPage(0, List.of(1L), List.of());
-        stubKeyedPage(1, List.of(2L), List.of(bookWithId(2L)));
-        stubImprovement();
-
-        service.fullSweep();
-
         verify(books).updateDescription(eq(2L), eq(STRONG), any(OffsetDateTime.class));
     }
 
@@ -195,9 +137,18 @@ class DescriptionBackfillServiceTest {
         when(cacheManager.getCache(BookDetailCache.NAME)).thenReturn(bookDetails);
     }
 
-    private void stubUnimproved(final Book book) {
-        stubThinSlice(List.of(book));
-        when(selector.bestDescription(any(DescriptionLookup.class), any())).thenReturn(Optional.empty());
+    private static Book bookWithSourceIds(final long bookId) {
+        final Book book = bookWithId(bookId);
+        final SourceBook.Builder source = SourceBook.builder(BookFieldSource.WIKIDATA);
+        source.title(TITLE);
+        source.description(WEAK);
+        source.isbn13(ISBN);
+        source.wikidataQid(QID);
+        source.openLibraryWorkKey(WORK_KEY);
+        source.hardcoverId(HARDCOVER_ID);
+        book.applyFrom(source.build());
+        book.replaceCredits(List.of(new ResolvedCredit(Books.author(AUTHOR), CreditRole.AUTHOR)));
+        return book;
     }
 
     private static Book bookWithId(final long bookId) {

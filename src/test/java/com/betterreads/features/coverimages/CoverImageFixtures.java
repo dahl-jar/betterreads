@@ -45,9 +45,6 @@ final class CoverImageFixtures {
 
     static final CoverCandidate HARDCOVER_CANDIDATE = new CoverCandidate(CoverSource.HARDCOVER, HARDCOVER_COVER, null);
 
-    static final CoverCandidate OPEN_LIBRARY_CANDIDATE =
-        new CoverCandidate(CoverSource.OPEN_LIBRARY, OPEN_LIBRARY_COVER, null);
-
     private static final int GRAY_LEVELS = 256;
 
     private static final int GRAY_STEP = 7;

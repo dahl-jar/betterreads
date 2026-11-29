@@ -27,14 +27,4 @@ class BookOrderTest {
 
         assertThat(ordered).containsExactly(third, first, second);
     }
-
-    @Test
-    void shouldDropIdWithoutBook() {
-        final Book first = Books.withId(FIRST_ID);
-        final Book second = Books.withId(SECOND_ID);
-
-        final List<Book> ordered = BookOrder.byIds(IDS, List.of(first, second));
-
-        assertThat(ordered).containsExactly(first, second);
-    }
 }

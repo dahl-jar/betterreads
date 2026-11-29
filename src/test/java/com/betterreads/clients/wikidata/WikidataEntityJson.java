@@ -27,8 +27,6 @@ public final class WikidataEntityJson {
 
     private static final String LABELS = "labels";
 
-    private static final String OPEN_LIBRARY_KEYS = "P648";
-
     private static final String AWARDS = "P166";
 
     private static final String VALUE = "value";
@@ -38,8 +36,6 @@ public final class WikidataEntityJson {
     private static final String SITELINKS = "sitelinks";
 
     private static final String SERIES = "P179";
-
-    private static final String QUALIFIERS = "qualifiers";
 
     private static final String DATA_VALUE = "datavalue";
 
@@ -95,11 +91,6 @@ public final class WikidataEntityJson {
         return this;
     }
 
-    public WikidataEntityJson withoutId() {
-        json.remove("id");
-        return this;
-    }
-
     public WikidataEntityJson withLabel(final String label) {
         json.putObject(LABELS).putObject("en").put(VALUE, label);
         return this;
@@ -112,11 +103,6 @@ public final class WikidataEntityJson {
 
     public WikidataEntityJson withSitelink(final String title, final String url) {
         json.putObject(SITELINKS).putObject("enwiki").put("title", title).put("url", url);
-        return this;
-    }
-
-    public WikidataEntityJson withoutSitelinks() {
-        json.putObject(SITELINKS);
         return this;
     }
 
@@ -133,28 +119,10 @@ public final class WikidataEntityJson {
         return withItems("P50", qids);
     }
 
-    WikidataEntityJson withAwards(final String... qids) {
-        return withItems(AWARDS, qids);
-    }
-
     WikidataEntityJson withPreferredPublicationDate(final String time) {
         final ObjectNode claim = json.withObject(CLAIMS).withArray("P577").addObject().put("rank", "preferred");
         datavalue(claim).putObject(VALUE).put("time", time);
         return this;
-    }
-
-    WikidataEntityJson withSeriesOrdinal(final String ordinal) {
-        seriesClaim().putObject(QUALIFIERS).putArray("P1545").addObject().putObject(DATA_VALUE).put(VALUE, ordinal);
-        return this;
-    }
-
-    WikidataEntityJson withoutSeriesOrdinal() {
-        seriesClaim().remove(QUALIFIERS);
-        return this;
-    }
-
-    public WikidataEntityJson withOpenLibraryKeys(final String... keys) {
-        return withStrings(OPEN_LIBRARY_KEYS, keys);
     }
 
     public WikidataEntityJson withImage(final String file) {
@@ -210,10 +178,6 @@ public final class WikidataEntityJson {
     private WikidataEntityJson without(final String property) {
         json.withObject(CLAIMS).remove(property);
         return this;
-    }
-
-    private ObjectNode seriesClaim() {
-        return (ObjectNode) json.withObject(CLAIMS).withArray(SERIES).get(0);
     }
 
     private static ObjectNode datavalue(final ObjectNode claim) {

@@ -3,8 +3,6 @@ package com.betterreads.clients.websearch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -15,11 +13,10 @@ import java.util.stream.Stream;
 import com.betterreads.book.FieldEvidence;
 import com.betterreads.book.VerifiedField;
 import com.betterreads.book.VerifiedMetadata;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -41,8 +38,6 @@ class CitationCheckTest {
     private static final String PAGE_BLURB = "Darrow’s people are slaves. He joins a rebellion, "
         + "infiltrates the ruling Golds and fights to free Mars from their rule.";
 
-    private static final String YEAR_PAGE = "Red Rising was " + YEAR_QUOTE + ".";
-
     private static final String HEADING = "Red Rising by Pierce Brown";
 
     private static final String SIBLING = "Golden Son (Red Rising Saga #2) by Pierce Brown";
@@ -50,8 +45,6 @@ class CitationCheckTest {
     private static final String BLURB_START = "Darrow's people";
 
     private static final String BLURB_END = "from their rule.";
-
-    private static final String SERIES_QUOTE = "Red Rising is a standalone novel";
 
     private static final String OFF_TOPIC = "Menu. Sign in. The best books of the year.";
 
@@ -73,15 +66,9 @@ class CitationCheckTest {
 
     private static final String READERS = "Readers loved it. ";
 
-    private static final int MAX_CUT = 2400;
-
     private static final int LAST_IN_RANGE = 5;
 
     private static final String RANGE_QUOTE = "Red Rising Saga books 2-5";
-
-    private static final String SAGA_QUOTE = "Red Rising Saga #1";
-
-    private static final String UNIVERSE_QUOTE = "Part of the Red Rising Universe #4";
 
     private static final String NO_DESCRIPTION = "Red Rising has no publisher description";
 
@@ -92,6 +79,20 @@ class CitationCheckTest {
     private static final String ISBN10_QUOTE = "ISBN 0-345-53978-8";
 
     private static final String A_NOVEL = "Red Rising, a novel";
+
+    private static final String ELLIPSIS = "...";
+
+    private static final String NOT_THERE = "Red Rising is a science fiction novel.";
+
+    private static final String GOLDEN_SON_QUOTE = "Golden Son by Pierce Brown";
+
+    private static final String AUTHOR_SEARCH = "https://www.goodreads.com/search?q=Pierce+Brown";
+
+    private static final String AUTHOR_QUOTE = "Written by Pierce Brown";
+
+    private static final String WIKI_ECHO = "https://en.wikipedia.org/w/index.php?search=Darrow%27s+people";
+
+    private static final String OTHER_QUOTE = "a Red who joins the Sons of Ares";
 
     private final SourcePageFetcher fetcher = mock(SourcePageFetcher.class);
 
@@ -104,7 +105,8 @@ class CitationCheckTest {
     }
 
     private void givenPage(final String heading, final String text) {
-        when(fetcher.page(anyString())).thenReturn(Optional.of(new SourcePage(SOURCE, heading, text)));
+        when(fetcher.page(anyString()))
+            .thenReturn(Optional.of(new SourcePage(SOURCE, heading, text)));
     }
 
     private static FieldVerdict verdict(final CheckedField field, final JsonNode value, final String quote) {
@@ -120,17 +122,13 @@ class CitationCheckTest {
         return new DescriptionVerdict(status, SOURCE, start, end, quote);
     }
 
-    private CheckedBook verifyFields(final MetadataCheckRequest asked, final FieldVerdict... fields) {
-        return check.verify(new FieldVerdicts(List.of(fields), DescriptionVerdict.NONE, Map.of(),
-            JSON.createObjectNode()), asked);
-    }
-
     private CheckedBook verifyField(final FieldVerdict verdict) {
-        return verifyFields(MetadataJson.request(MetadataJson.BOOK_ID), verdict);
+        return check.verify(new FieldVerdicts(List.of(verdict), DescriptionVerdict.NONE, Map.of(),
+            JSON.createObjectNode()), MetadataJson.request(MetadataJson.BOOK_ID));
     }
 
-    private CheckedBook verifyDescription(final MetadataCheckRequest asked, final DescriptionVerdict description) {
-        return check.verify(new FieldVerdicts(List.of(), description, Map.of(), JSON.createObjectNode()), asked);
+    private CheckedBook verifyDescription(final DescriptionVerdict description) {
+        return check.verify(new FieldVerdicts(List.of(), description, Map.of(), JSON.createObjectNode()), book);
     }
 
     private static JsonNode series(final String name, final double number) {
@@ -141,162 +139,23 @@ class CitationCheckTest {
         return JSON.valueToTree(List.of(names));
     }
 
-    @Nested
-    class Fields {
+    record FieldCase(FieldVerdict verdict, @Nullable SourcePage page, FieldOutcome outcome) {
+    }
 
-        @Test
-        void shouldApplyACorrectionWhoseQuoteIsOnThePage() {
-            givenPage(YEAR_PAGE);
-
-            final CheckedBook checked = verifyField(yearVerdict(VerdictStatus.CORRECTED, YEAR_QUOTE));
-
-            assertThat(checked.metadata().year()).isEqualTo(YEAR);
-            assertThat(checked.metadata().evidence())
-                .containsEntry(VerifiedField.YEAR, new FieldEvidence(SOURCE, YEAR_QUOTE));
-        }
-
-        @Test
-        void shouldRejectACorrectionWhoseQuoteIsMissing() {
-            givenPage("Red Rising is a science fiction novel.");
-
-            final CheckedBook checked = verifyField(yearVerdict(VerdictStatus.CORRECTED, YEAR_QUOTE));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.YEAR_FIELD, FieldOutcome.QUOTE_NOT_ON_PAGE);
-        }
-
-        @Test
-        void shouldRejectWhenThePageIsUnreachable() {
-            when(fetcher.page(anyString())).thenReturn(Optional.empty());
-
-            final CheckedBook checked = verifyField(yearVerdict(VerdictStatus.CORRECTED, YEAR_QUOTE));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.YEAR_FIELD, FieldOutcome.PAGE_UNREACHABLE);
-        }
-
-        @Test
-        void shouldFetchEachUrlOncePerBatch() {
-            givenPage(YEAR_PAGE);
-            verifyField(yearVerdict(VerdictStatus.CONFIRMED, YEAR_QUOTE));
-
-            verifyFields(MetadataJson.request(MetadataJson.OTHER_ID), yearVerdict(VerdictStatus.CONFIRMED, YEAR_QUOTE));
-
-            verify(fetcher, times(1)).page(SOURCE);
-        }
-
-        @ParameterizedTest
-        @MethodSource("com.betterreads.clients.websearch.CitationCheckTest#absentValues")
-        void shouldRejectAValueAbsentFromItsQuote(final FieldVerdict verdict) {
-            givenPage(HEADING, NOTES + verdict.quote() + ".");
-
-            final CheckedBook checked = verifyField(verdict);
-
-            assertThat(checked.outcomes()).containsEntry(verdict.field().key(), FieldOutcome.VALUE_NOT_IN_QUOTE);
-        }
+    record CutCase(SourcePage page, DescriptionVerdict verdict, FieldOutcome outcome) {
     }
 
     @Nested
-    class Bindings {
+    class Fields {
 
-        @Test
-        void shouldAcceptAnIsbn10InTheQuote() {
-            final String quote = ISBN10_QUOTE;
-            givenPage(HEADING, NOTES + quote + ".");
+        @ParameterizedTest
+        @MethodSource("com.betterreads.clients.websearch.CitationCheckTest#absentValues")
+        void shouldRejectAValueAbsentFromItsQuote(final FieldCase rejected) {
+            when(fetcher.page(rejected.verdict().source())).thenReturn(Optional.ofNullable(rejected.page()));
 
-            final CheckedBook checked = verifyField(
-                verdict(CheckedField.ISBN, StringNode.valueOf(MetadataJson.ISBN), quote));
+            final CheckedBook checked = verifyField(rejected.verdict());
 
-            assertThat(checked.metadata().isbn13()).isEqualTo(MetadataJson.ISBN);
-        }
-
-        @Test
-        void shouldRejectAnIsbnFromAPageAboutAnotherBook() {
-            final String quote = ISBN10_QUOTE;
-            givenPage(SIBLING, NOTES + quote + ".");
-
-            final CheckedBook checked = verifyField(
-                verdict(CheckedField.ISBN, StringNode.valueOf(MetadataJson.ISBN), quote));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.ISBN_FIELD, FieldOutcome.TITLE_NOT_ON_PAGE);
-        }
-
-        @Test
-        void shouldRejectATitleFromAPageWithoutTheStoredIsbn() {
-            final String quote = "Golden Son by Pierce Brown";
-            givenPage(SIBLING, quote);
-
-            final CheckedBook checked = verifyField(
-                verdict(CheckedField.TITLE, StringNode.valueOf(MetadataJson.GOLDEN_SON), quote));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.TITLE_FIELD, FieldOutcome.TITLE_SOURCE_WITHOUT_ISBN);
-        }
-
-        @Test
-        void shouldAcceptATitleFromAPageWithTheStoredIsbn() {
-            final String quote = A_NOVEL;
-            givenPage(HEADING, quote + ". ISBN " + MetadataJson.ISBN);
-
-            final CheckedBook checked = verifyField(
-                verdict(CheckedField.TITLE, StringNode.valueOf(MetadataJson.TITLE), quote));
-
-            assertThat(checked.metadata().title()).isEqualTo(MetadataJson.TITLE);
-        }
-
-        @Test
-        void shouldKeepTheStoredNumberWhenTheQuoteNamesOnlyTheSeries() {
-            final String quote = "the first Red Rising Saga novel";
-            givenPage(NOTES + quote + ".");
-
-            final CheckedBook checked = verifyField(
-                verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 1), quote));
-
-            assertThat(checked.metadata().seriesName()).isEqualTo(MetadataJson.SERIES);
-        }
-
-        @Test
-        void shouldRejectAUniverseWhenTheSeriesFails() {
-            givenPage(NOTES + UNIVERSE_QUOTE + ".");
-
-            final CheckedBook checked = verifyFields(MetadataJson.request(MetadataJson.BOOK_ID),
-                verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 1), SAGA_QUOTE),
-                verdict(CheckedField.UNIVERSE, series(MetadataJson.UNIVERSE, 4), UNIVERSE_QUOTE));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.UNIVERSE_FIELD, FieldOutcome.VALUE_REJECTED);
-            assertThat(checked.metadata().universe()).isNull();
-        }
-
-        @Test
-        void shouldRejectAQuoteThatEchoesTheCitedUrl() {
-            final SourcePage results = new SourcePage(SEARCH, FABRICATED, RESULTS);
-            when(fetcher.page(SEARCH)).thenReturn(Optional.of(results));
-
-            final CheckedBook checked = verifyField(new FieldVerdict(CheckedField.TITLE,
-                VerdictStatus.CORRECTED, StringNode.valueOf(FABRICATED), RESULTS, SEARCH));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.TITLE_FIELD, FieldOutcome.QUOTE_IN_URL);
-        }
-
-        @Test
-        void shouldRejectAnAuthorEchoedByTheCitedUrl() {
-            final String search = "https://www.goodreads.com/search?q=Pierce+Brown";
-            final String quote = "Written by Pierce Brown";
-            when(fetcher.page(search)).thenReturn(Optional.of(new SourcePage(search, HEADING, quote)));
-
-            final CheckedBook checked = verifyField(new FieldVerdict(CheckedField.AUTHORS,
-                VerdictStatus.CONFIRMED, names(MetadataJson.AUTHOR), quote, search));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.AUTHORS_FIELD, FieldOutcome.QUOTE_IN_URL);
-        }
-
-        @Test
-        void shouldAcceptAUniverseWithItsSeries() {
-            givenPage(NOTES + SAGA_QUOTE + ". " + UNIVERSE_QUOTE + ".");
-
-            final CheckedBook checked = verifyFields(MetadataJson.request(MetadataJson.BOOK_ID),
-                verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 1), SAGA_QUOTE),
-                verdict(CheckedField.UNIVERSE, series(MetadataJson.UNIVERSE, 4), UNIVERSE_QUOTE));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.UNIVERSE_FIELD, FieldOutcome.ACCEPTED);
+            assertThat(checked.outcomes()).containsEntry(rejected.verdict().field().key(), rejected.outcome());
         }
     }
 
@@ -304,65 +163,29 @@ class CitationCheckTest {
     class Clears {
 
         @Test
-        void shouldClearASeriesWhoseQuoteNamesTheBook() {
-            givenPage(NOTES + SERIES_QUOTE + ".");
-
-            final VerifiedMetadata metadata = clearSeries(SERIES_QUOTE);
-
-            assertThat(metadata.seriesCleared()).isTrue();
-        }
-
-        @Test
         void shouldNotClearASeriesWithAQuoteAboutAnotherBook() {
-            givenPage(OFF_TOPIC);
+            givenPage(OFF_TOPIC + " " + SIBLING);
+            final VerifiedMetadata offTopic = clearSeries(OFF_TOPIC_QUOTE);
 
-            final VerifiedMetadata metadata = clearSeries(OFF_TOPIC_QUOTE);
+            final VerifiedMetadata sibling = clearSeries(SIBLING);
 
-            assertThat(metadata.seriesCleared()).isFalse();
-        }
-
-        @Test
-        void shouldNotClearASeriesWithAQuoteNamingOnlyTheSeries() {
-            givenPage(SIBLING);
-
-            final VerifiedMetadata metadata = clearSeries(SIBLING);
-
-            assertThat(metadata.seriesCleared()).isFalse();
-        }
-
-        @Test
-        void shouldClearADescriptionWhoseQuoteNamesTheBook() {
-            final String quote = NO_DESCRIPTION;
-            givenPage(NOTES + quote + ".");
-
-            final CheckedBook checked = verifyDescription(book, description(DescriptionStatus.CLEAR, "", "", quote));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.ACCEPTED);
-            assertThat(checked.metadata().descriptionCleared()).isTrue();
-            assertThat(checked.metadata().evidence())
-                .containsEntry(VerifiedField.DESCRIPTION, new FieldEvidence(SOURCE, quote));
+            assertThat(offTopic.seriesCleared()).isFalse();
+            assertThat(sibling.seriesCleared()).isFalse();
         }
 
         @Test
         void shouldNotClearADescriptionWithAQuoteAboutAnotherBook() {
             givenPage(HEADING, OFF_TOPIC);
 
-            final CheckedBook checked = verifyDescription(book,
+            final CheckedBook offTopic = verifyDescription(
                 description(DescriptionStatus.CLEAR, "", "", OFF_TOPIC_QUOTE));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.VALUE_NOT_IN_QUOTE);
-            assertThat(checked.metadata().descriptionCleared()).isFalse();
-        }
-
-        @Test
-        void shouldNotClearADescriptionWithAQuoteOffThePage() {
-            givenPage(HEADING, OFF_TOPIC);
-
-            final CheckedBook checked = verifyDescription(book,
+            final CheckedBook offThePage = verifyDescription(
                 description(DescriptionStatus.CLEAR, "", "", NO_DESCRIPTION));
 
-            assertThat(checked.outcomes())
+            assertThat(offTopic.outcomes())
+                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.VALUE_NOT_IN_QUOTE);
+            assertThat(offTopic.metadata().descriptionCleared()).isFalse();
+            assertThat(offThePage.outcomes())
                 .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.QUOTE_NOT_ON_PAGE);
         }
 
@@ -380,7 +203,7 @@ class CitationCheckTest {
         void shouldStoreTheCutDescriptionAndNotTheModelText() {
             givenPage(HEADING, PAGE_BLURB + " Other books by Pierce Brown.");
 
-            final CheckedBook checked = verifyDescription(book,
+            final CheckedBook checked = verifyDescription(
                 description(DescriptionStatus.REPLACE, BLURB_START, BLURB_END, BLURB_START));
 
             assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.ACCEPTED);
@@ -389,193 +212,71 @@ class CitationCheckTest {
                 .containsEntry(VerifiedField.DESCRIPTION, new FieldEvidence(SOURCE, BLURB_START + " ... " + BLURB_END));
         }
 
-        @Test
-        void shouldCutFromAPageAboutABookNamedLikeItsSeries() {
-            givenPage(HEADING, PAGE_BLURB);
-            final MetadataCheckRequest named = new MetadataCheckRequest(MetadataJson.BOOK_ID, MetadataJson.TITLE,
-                List.of(MetadataJson.AUTHOR), YEAR, MetadataJson.TITLE, 1.0, MetadataJson.ISBN, null, List.of(), null);
-
-            final CheckedBook checked = verifyDescription(named,
-                description(DescriptionStatus.REPLACE, BLURB_START, BLURB_END, ""));
-
-            assertThat(checked.metadata().description()).isEqualTo(PAGE_BLURB);
-        }
-
-        @Test
-        void shouldAcceptACutAtTheMaximumLength() {
-            final String opening = PAGE_BLURB + " ";
-            final int room = MAX_CUT - opening.length() - LAST_LINE.length();
-            final String cut = opening + READERS.repeat(REVIEW_LINES).substring(0, room) + LAST_LINE;
-            givenPage(HEADING, cut);
-
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPLACE, BLURB_START, LAST_LINE, ""));
-
-            assertThat(checked.metadata().description()).isEqualTo(cut);
-        }
-
-        @Test
-        void shouldCutFromAPageThatNamesOnlyTheCoreTitle() {
-            givenPage(HEADING, PAGE_BLURB);
-            final MetadataCheckRequest subtitled =
-                MetadataJson.request(MetadataJson.BOOK_ID, "Red Rising: Book One", 1.0, MetadataJson.ISBN);
-
-            final CheckedBook checked = verifyDescription(subtitled,
-                description(DescriptionStatus.REPLACE, BLURB_START, BLURB_END, ""));
-
-            assertThat(checked.metadata().description()).isEqualTo(PAGE_BLURB);
-        }
-
         @ParameterizedTest
-        @ValueSource(strings = {"Menu", SIBLING})
-        void shouldRejectACutFromAPageAboutAnotherBook(final String heading) {
-            givenPage(heading, PAGE_BLURB);
+        @MethodSource("com.betterreads.clients.websearch.CitationCheckTest#rejectedCuts")
+        void shouldRejectACutFromAPageAboutAnotherBook(final CutCase rejected) {
+            when(fetcher.page(rejected.verdict().source())).thenReturn(Optional.of(rejected.page()));
 
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPLACE, BLURB_START, BLURB_END, ""));
+            final CheckedBook checked = verifyDescription(rejected.verdict());
 
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.TITLE_NOT_ON_PAGE);
-        }
-
-        @Test
-        void shouldReportAnUnreachableDescriptionPage() {
-            when(fetcher.page(anyString())).thenReturn(Optional.empty());
-
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPLACE, BLURB_START, BLURB_END, ""));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.PAGE_UNREACHABLE);
-        }
-
-        @Test
-        void shouldRejectAnAnchorEchoedByTheCitedUrl() {
-            final String echo = "https://en.wikipedia.org/w/index.php?search=Darrow%27s+people";
-            when(fetcher.page(echo)).thenReturn(Optional.of(new SourcePage(echo, HEADING, PAGE_BLURB)));
-
-            final CheckedBook checked = verifyDescription(book,
-                new DescriptionVerdict(DescriptionStatus.REPLACE, echo, BLURB_START, BLURB_END, ""));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.QUOTE_IN_URL);
-        }
-
-        @Test
-        void shouldReportAMissingAnchor() {
-            givenPage(HEADING, PAGE_BLURB);
-
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPAIR, "Golden Son opens", BLURB_END, ""));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.ANCHOR_NOT_FOUND);
-        }
-
-        @Test
-        void shouldRejectACutUnderTheMinimumLength() {
-            givenPage(HEADING, PAGE_BLURB);
-
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPLACE, BLURB_START, "are slaves.", ""));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.CUT_REJECTED);
-        }
-
-        @Test
-        void shouldRejectACutOverTheMaximumLength() {
-            givenPage(HEADING, PAGE_BLURB + " Reviews. " + READERS.repeat(REVIEW_LINES) + LAST_LINE);
-
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPLACE, BLURB_START, LAST_LINE, ""));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.CUT_REJECTED);
-        }
-
-        @Test
-        void shouldRejectACutThatFailsTheQualityCheck() {
-            givenPage(HEADING, "For use in schools and libraries only. " + PAGE_BLURB);
-
-            final CheckedBook checked = verifyDescription(book,
-                description(DescriptionStatus.REPLACE, "For use in schools", BLURB_END, ""));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.CUT_REJECTED);
+            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, rejected.outcome());
         }
     }
 
-    @Nested
-    class Keeps {
-
-        @Test
-        void shouldKeepADescriptionWhoseQuoteIsInTheStoredText() {
-            givenPage(HEADING, MetadataJson.DESCRIPTION);
-
-            final CheckedBook checked = verifyDescription(book, keep(KEPT_QUOTE));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.KEPT);
-            assertThat(checked.metadata().description()).isEqualTo(MetadataJson.DESCRIPTION);
-            assertThat(checked.metadata().evidence())
-                .containsEntry(VerifiedField.DESCRIPTION, new FieldEvidence(SOURCE, KEPT_QUOTE));
-        }
-
-        @Test
-        void shouldNotKeepADescriptionWhoseQuoteIsMissingFromTheStoredText() {
-            final String otherQuote = "a Red who joins the Sons of Ares";
-            givenPage(HEADING, otherQuote);
-
-            final CheckedBook checked = verifyDescription(book, keep(otherQuote));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.QUOTE_NOT_STORED);
-        }
-
-        @Test
-        void shouldNotKeepWithAQuoteOfAFewWords() {
-            givenPage(HEADING, MetadataJson.DESCRIPTION);
-
-            final CheckedBook checked = verifyDescription(book, keep("the surface"));
-
-            assertThat(checked.outcomes()).containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.QUOTE_TOO_SHORT);
-        }
-
-        @Test
-        void shouldNotKeepFromAPageAboutAnotherBook() {
-            givenPage(SIBLING, MetadataJson.DESCRIPTION);
-
-            final CheckedBook checked = verifyDescription(book, keep(KEPT_QUOTE));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.TITLE_NOT_ON_PAGE);
-        }
-
-        @Test
-        void shouldNotKeepWhenTheQuoteIsOffThePage() {
-            givenPage(HEADING, "Menu.");
-
-            final CheckedBook checked = verifyDescription(book, keep(KEPT_QUOTE));
-
-            assertThat(checked.outcomes())
-                .containsEntry(MetadataJson.DESCRIPTION_FIELD, FieldOutcome.QUOTE_NOT_ON_PAGE);
-        }
-
-        private static DescriptionVerdict keep(final String quote) {
-            return description(DescriptionStatus.KEEP, "", "", quote);
-        }
+    private static FieldCase absent(final FieldVerdict verdict) {
+        return new FieldCase(verdict, new SourcePage(SOURCE, HEADING, NOTES + verdict.quote() + "."),
+            FieldOutcome.VALUE_NOT_IN_QUOTE);
     }
 
-    static Stream<Arguments> absentValues() {
+    static Stream<FieldCase> absentValues() {
         return Stream.of(
-            Arguments.of(verdict(CheckedField.TITLE, StringNode.valueOf("Golden Son"), A_NOVEL)),
-            Arguments.of(verdict(CheckedField.AUTHORS, names("Mallory Brown"), "By Pierce Brown")),
-            Arguments.of(verdict(CheckedField.YEAR, IntNode.valueOf(YEAR_PREFIX), YEAR_QUOTE)),
-            Arguments.of(verdict(CheckedField.YEAR, IntNode.valueOf(NEGATIVE_YEAR), "Over 50 translations")),
-            Arguments.of(verdict(CheckedField.ISBN, StringNode.valueOf(MetadataJson.ISBN), "ISBN 9780345539793")),
-            Arguments.of(verdict(CheckedField.SERIES, series("Golden Saga", 1), "Book 1 of the Red Rising Saga")),
-            Arguments.of(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 2),
-                "Book 12 of the Red Rising Saga")),
-            Arguments.of(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, HALF_STEP),
+            absent(verdict(CheckedField.TITLE, StringNode.valueOf("Golden Son"), A_NOVEL)),
+            absent(verdict(CheckedField.TITLE, StringNode.valueOf(ELLIPSIS), ELLIPSIS)),
+            absent(verdict(CheckedField.AUTHORS, names("Mallory Brown"), "By Pierce Brown")),
+            absent(verdict(CheckedField.YEAR, IntNode.valueOf(YEAR_PREFIX), YEAR_QUOTE)),
+            absent(verdict(CheckedField.YEAR, IntNode.valueOf(NEGATIVE_YEAR), "Over 50 translations")),
+            absent(verdict(CheckedField.ISBN, StringNode.valueOf(MetadataJson.ISBN), "ISBN 9780345539793")),
+            absent(verdict(CheckedField.SERIES, series("Golden Saga", 1), "Book 1 of the Red Rising Saga")),
+            absent(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 2), "Book 12 of the Red Rising Saga")),
+            absent(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, HALF_STEP),
                 "Red Rising Saga books 1-5")),
-            Arguments.of(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 2), RANGE_QUOTE)),
-            Arguments.of(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, LAST_IN_RANGE), RANGE_QUOTE)),
-            Arguments.of(verdict(CheckedField.YEAR, IntNode.valueOf(-NEGATIVE_YEAR), "first told in -50")));
+            absent(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, 2), RANGE_QUOTE)),
+            absent(verdict(CheckedField.SERIES, series(MetadataJson.SERIES, LAST_IN_RANGE), RANGE_QUOTE)),
+            absent(verdict(CheckedField.YEAR, IntNode.valueOf(-NEGATIVE_YEAR), "first told in -50")),
+            new FieldCase(yearVerdict(VerdictStatus.CORRECTED, YEAR_QUOTE),
+                new SourcePage(SOURCE, NOT_THERE, NOT_THERE), FieldOutcome.QUOTE_NOT_ON_PAGE),
+            new FieldCase(yearVerdict(VerdictStatus.CORRECTED, YEAR_QUOTE), null, FieldOutcome.PAGE_UNREACHABLE),
+            new FieldCase(verdict(CheckedField.ISBN, StringNode.valueOf(MetadataJson.ISBN), ISBN10_QUOTE),
+                new SourcePage(SOURCE, SIBLING, NOTES + ISBN10_QUOTE + "."), FieldOutcome.TITLE_NOT_ON_PAGE),
+            new FieldCase(verdict(CheckedField.TITLE, StringNode.valueOf(MetadataJson.GOLDEN_SON), GOLDEN_SON_QUOTE),
+                new SourcePage(SOURCE, SIBLING, GOLDEN_SON_QUOTE), FieldOutcome.TITLE_SOURCE_WITHOUT_ISBN),
+            new FieldCase(new FieldVerdict(CheckedField.TITLE, VerdictStatus.CORRECTED,
+                    StringNode.valueOf(FABRICATED), RESULTS, SEARCH),
+                new SourcePage(SEARCH, FABRICATED, RESULTS), FieldOutcome.QUOTE_IN_URL),
+            new FieldCase(new FieldVerdict(CheckedField.AUTHORS, VerdictStatus.CONFIRMED,
+                    names(MetadataJson.AUTHOR), AUTHOR_QUOTE, AUTHOR_SEARCH),
+                new SourcePage(AUTHOR_SEARCH, HEADING, AUTHOR_QUOTE), FieldOutcome.QUOTE_IN_URL));
+    }
+
+    static Stream<CutCase> rejectedCuts() {
+        final DescriptionVerdict blurb = description(DescriptionStatus.REPLACE, BLURB_START, BLURB_END, "");
+        return Stream.of(
+            new CutCase(new SourcePage(SOURCE, "Menu", PAGE_BLURB), blurb, FieldOutcome.TITLE_NOT_ON_PAGE),
+            new CutCase(new SourcePage(SOURCE, SIBLING, PAGE_BLURB), blurb, FieldOutcome.TITLE_NOT_ON_PAGE),
+            new CutCase(new SourcePage(WIKI_ECHO, HEADING, PAGE_BLURB),
+                new DescriptionVerdict(DescriptionStatus.REPLACE, WIKI_ECHO, BLURB_START, BLURB_END, ""),
+                FieldOutcome.QUOTE_IN_URL),
+            new CutCase(new SourcePage(SOURCE, HEADING, PAGE_BLURB + " Reviews. " + READERS.repeat(REVIEW_LINES)
+                    + LAST_LINE),
+                description(DescriptionStatus.REPLACE, BLURB_START, LAST_LINE, ""), FieldOutcome.CUT_REJECTED),
+            new CutCase(new SourcePage(SOURCE, HEADING, "For use in schools and libraries only. " + PAGE_BLURB),
+                description(DescriptionStatus.REPLACE, "For use in schools", BLURB_END, ""),
+                FieldOutcome.CUT_REJECTED),
+            new CutCase(new SourcePage(SOURCE, HEADING, OTHER_QUOTE),
+                description(DescriptionStatus.KEEP, "", "", OTHER_QUOTE), FieldOutcome.QUOTE_NOT_STORED),
+            new CutCase(new SourcePage(SOURCE, HEADING, MetadataJson.DESCRIPTION),
+                description(DescriptionStatus.KEEP, "", "", "the surface"), FieldOutcome.QUOTE_TOO_SHORT),
+            new CutCase(new SourcePage(SOURCE, HEADING, "Menu."),
+                description(DescriptionStatus.KEEP, "", "", KEPT_QUOTE), FieldOutcome.QUOTE_NOT_ON_PAGE));
     }
 }

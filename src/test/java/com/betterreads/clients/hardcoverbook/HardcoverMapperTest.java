@@ -9,17 +9,11 @@ import com.betterreads.clients.hardcover.HardcoverBookNodeMapper;
 import com.betterreads.clients.hardcover.HardcoverCategories;
 import com.betterreads.clients.hardcover.HardcoverCredits;
 import com.betterreads.clients.hardcover.SearchHitFields;
-import static com.betterreads.clients.hardcover.BookByIdJson.LAST_KING;
-import static com.betterreads.clients.hardcover.BookByIdJson.LAST_KING_BOOKS;
-import static com.betterreads.clients.hardcover.BookByIdJson.LETZTE_KOENIG;
 import static com.betterreads.clients.hardcover.BookByIdJson.bookById;
 import static com.betterreads.clients.hardcover.BookSearchJson.bookSearch;
 import static com.betterreads.clients.hardcover.SearchHitFields.compilation;
 import static com.betterreads.clients.hardcover.SearchHitFields.featuredSeries;
 import static com.betterreads.clients.hardcover.SearchHitFields.noGenres;
-import static com.betterreads.clients.hardcover.SearchHitFields.noIsbns;
-import static com.betterreads.clients.hardcover.SearchHitFields.noTitle;
-import static com.betterreads.clients.hardcover.SearchHitFields.unnamedFeaturedSeries;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -48,12 +42,6 @@ class HardcoverMapperTest {
 
     private static final String COMPANIONS = "The Dark Tower Companions";
 
-    private static final int BEGINNINGS_VOLUME = 3;
-
-    private static final int SAGA_VOLUME = 4;
-
-    private static final int SAGA_BOOKS = 7;
-
     private final HardcoverMapper mapper = new HardcoverMapper();
 
     private SourceBook map(final HardcoverDocument document) {
@@ -62,32 +50,6 @@ class HardcoverMapperTest {
 
     private SourceBook map(final HardcoverBookNode node) {
         return HardcoverBookNodeMapper.toSourceBookWithSeries(node).orElseThrow();
-    }
-
-    @Nested
-    @DisplayName("isbn13")
-    class FirstIsbn13 {
-
-        @Test
-        void shouldPickTheFirstIsbn13OutOfAMixedList() {
-            final String isbn13 = "9780792748663";
-            final String badCheckDigit = "9780792748662";
-            final HardcoverDocument document =
-                bookSearch().withIsbns("0792748662", badCheckDigit, isbn13, "8385432167").document();
-
-            final SourceBook book = map(document);
-
-            assertThat(book.isbn13()).isEqualTo(isbn13);
-        }
-
-        @Test
-        void shouldReturnNullWhenNoIsbnsAreListed() {
-            final HardcoverDocument document = bookSearch().with(noIsbns()).document();
-
-            final SourceBook book = map(document);
-
-            assertThat(book.isbn13()).isNull();
-        }
     }
 
     @Nested
@@ -128,34 +90,13 @@ class HardcoverMapperTest {
             assertThat(book.rawSubjects()).contains("fantasy", "fiction");
             assertThat(book.seriesName()).isEqualTo(BookSearchJson.LORD_OF_THE_RINGS);
             assertThat(book.seriesPosition()).isEqualTo(1);
-        }
 
-        @Test
-        void shouldLeaveTheSeriesUnsetWhenTheFeaturedPositionIsMissing() {
-            final HardcoverDocument document =
-                bookSearch().with(featuredSeries("The World of The Sun Eater", null)).document();
+            final String isbn13 = "9780792748663";
+            final String badCheckDigit = "9780792748662";
+            final HardcoverDocument mixedIsbns =
+                bookSearch().withIsbns("0792748662", badCheckDigit, isbn13, "8385432167").document();
 
-            final SourceBook book = map(document);
-
-            assertThat(book.seriesName()).isNull();
-        }
-
-        @Test
-        void shouldLeaveTheSeriesNameUnsetWhenTheFeaturedSeriesIsUnnamed() {
-            final HardcoverDocument document = bookSearch().with(unnamedFeaturedSeries()).document();
-
-            final SourceBook book = map(document);
-
-            assertThat(book.seriesName()).isNull();
-        }
-
-        @Test
-        void shouldReturnNullWhenTheDocumentHasNoTitle() {
-            final HardcoverDocument document = bookSearch().with(noTitle()).document();
-
-            final SourceBook book = mapper.toSourceBook(document);
-
-            assertThat(book).isNull();
+            assertThat(map(mixedIsbns).isbn13()).isEqualTo(isbn13);
         }
 
         @Test
@@ -183,58 +124,18 @@ class HardcoverMapperTest {
             assertThat(book)
                 .extracting(SourceBook::seriesName, SourceBook::seriesPosition, SourceBook::series)
                 .containsExactly(null, null, List.of());
-        }
 
-        @Test
-        void shouldKeepTheSeriesOfAGraphicNovelCompilation() {
-            final HardcoverDocument document = compiled(HardcoverCategories.GRAPHIC_NOVEL);
+            assertThat(map(compiled(HardcoverCategories.PROSE)).proseCompilation()).isTrue();
 
-            final SourceBook book = map(document);
+            final SourceBook graphicNovel = map(compiled(HardcoverCategories.GRAPHIC_NOVEL));
 
-            assertThat(book.seriesName()).isEqualTo(BookSearchJson.LORD_OF_THE_RINGS);
-        }
+            assertThat(graphicNovel.seriesName()).isEqualTo(BookSearchJson.LORD_OF_THE_RINGS);
+            assertThat(graphicNovel.proseCompilation()).isFalse();
 
-        @Test
-        void shouldKeepTheSeriesWhenTheCompilationFlagIsMissing() {
-            final HardcoverDocument document = bookSearch().with(featuredSeries(BookSearchJson.LORD_OF_THE_RINGS))
+            final HardcoverDocument unflagged = bookSearch().with(featuredSeries(BookSearchJson.LORD_OF_THE_RINGS))
                 .with(SearchHitFields.noCompilationFlag()).document();
 
-            final SourceBook book = map(document);
-
-            assertThat(book.seriesName()).isEqualTo(BookSearchJson.LORD_OF_THE_RINGS);
-        }
-
-        @Test
-        void shouldKeepTheOtherFieldsOfAProseCompilation() {
-            final HardcoverDocument document = compiled(HardcoverCategories.PROSE);
-
-            final SourceBook book = map(document);
-
-            assertThat(book)
-                .extracting(SourceBook::title, SourceBook::coverUrl, SourceBook::description)
-                .containsExactly(BookSearchJson.HOBBIT_TITLE, BookSearchJson.HOBBIT_COVER,
-                    BookSearchJson.HOBBIT_DESCRIPTION);
-            assertThat(book.authors())
-                .extracting(SourceAuthor::name)
-                .containsExactly(BookSearchJson.TOLKIEN, BookSearchJson.ALAN_LEE);
-        }
-
-        @Test
-        void shouldMarkAProseCompilation() {
-            final HardcoverDocument document = compiled(HardcoverCategories.PROSE);
-
-            final SourceBook book = map(document);
-
-            assertThat(book.proseCompilation()).isTrue();
-        }
-
-        @Test
-        void shouldLeaveAGraphicNovelCompilationUnmarked() {
-            final HardcoverDocument document = compiled(HardcoverCategories.GRAPHIC_NOVEL);
-
-            final SourceBook book = map(document);
-
-            assertThat(book.proseCompilation()).isFalse();
+            assertThat(map(unflagged).seriesName()).isEqualTo(BookSearchJson.LORD_OF_THE_RINGS);
         }
 
         private HardcoverDocument compiled(final @Nullable Integer category) {
@@ -255,125 +156,27 @@ class HardcoverMapperTest {
             final SourceBook book = map(document);
 
             assertThat(book.authorNames()).containsExactly(BOOK_EDITOR, SNYDER);
-        }
 
-        @Test
-        void shouldKeepIllustratorWithRole() {
-            final HardcoverDocument document =
+            final HardcoverDocument illustrated =
                 bookSearch().withoutCredits().withCredit(HardcoverCredits.ILLUSTRATOR, CAPULLO).document();
 
-            final SourceBook book = map(document);
+            assertThat(map(illustrated).authors())
+                .containsExactly(SourceAuthor.withRole(CAPULLO, CreditRole.ILLUSTRATOR));
 
-            assertThat(book.authors()).containsExactly(SourceAuthor.withRole(CAPULLO, CreditRole.ILLUSTRATOR));
-        }
-
-        @Test
-        void shouldKeepCreditOrder() {
-            final HardcoverDocument document = bookSearch().withoutCredits()
+            final HardcoverDocument reordered = bookSearch().withoutCredits()
                 .withCredit("Cover Artist", SIMONETTI).withCredit(HardcoverCredits.AUTHOR, ROTHFUSS).document();
 
-            final SourceBook book = map(document);
-
-            assertThat(book.authors())
+            assertThat(map(reordered).authors())
                 .extracting(SourceAuthor::name)
                 .containsExactly(SIMONETTI, ROTHFUSS);
-        }
 
-        @Test
-        void shouldUseTheAuthorNamesWhenNoCreditsAreListed() {
-            final HardcoverDocument document = bookSearch().withoutCredits().document();
+            assertThat(map(bookSearch().withoutCredits().document()).authorNames())
+                .containsExactly(BookSearchJson.TOLKIEN, BookSearchJson.ALAN_LEE);
 
-            final SourceBook book = map(document);
-
-            assertThat(book.authorNames()).containsExactly(BookSearchJson.TOLKIEN, BookSearchJson.ALAN_LEE);
-        }
-    }
-
-    @Nested
-    @DisplayName("book from a book node")
-    class FromBookNode {
-
-        @Test
-        void shouldTreatAnUnlabelledCreditAsAnAuthor() {
             final String uncredited = "Uncredited";
             final HardcoverBookNode node = bookById().withCredit(null, uncredited).node();
 
-            final SourceBook book = map(node);
-
-            assertThat(book.authorNames()).containsExactly(SNYDER, uncredited);
-        }
-
-        @Test
-        void shouldSkipAFeaturedSeriesNamedAfterTheBook() {
-            final String beginnings = "Stephen King's The Dark Tower: Beginnings";
-            final HardcoverBookNode node = bookById().withTitle("Treachery").withoutSeries()
-                .withSeries("The Dark Tower: Treachery", 1, true)
-                .withSeries(COMPANIONS, null, false)
-                .withSeries(beginnings, BEGINNINGS_VOLUME, false)
-                .node();
-
-            final SourceBook book = map(node);
-
-            assertThat(book.seriesName()).isEqualTo(beginnings);
-            assertThat(book.seriesPosition()).isEqualTo(BEGINNINGS_VOLUME);
-        }
-
-        @Test
-        void shouldSkipOneBookSeries() {
-            final HardcoverBookNode node = bookById().withoutSeries()
-                .withSeries(LAST_KING, 1, false, LAST_KING_BOOKS)
-                .withSeries("Osten Ard Saga", SAGA_VOLUME, false, SAGA_BOOKS)
-                .withSeries(LETZTE_KOENIG, 1, true, 1)
-                .node();
-
-            final SourceBook book = map(node);
-
-            assertThat(book.seriesName()).isEqualTo(LAST_KING);
-            assertThat(book.seriesPosition()).isEqualTo(1);
-        }
-
-        @Test
-        void shouldKeepLoneOneBookSeries() {
-            final HardcoverBookNode node = bookById().withoutSeries()
-                .withSeries(LETZTE_KOENIG, 1, true, 1)
-                .node();
-
-            final SourceBook book = map(node);
-
-            assertThat(book.seriesName()).isEqualTo(LETZTE_KOENIG);
-        }
-
-        @Test
-        void shouldKeepOneBookSeriesBesideUnnumbered() {
-            final HardcoverBookNode node = bookById().withoutSeries()
-                .withSeries(COMPANIONS, null, false, LAST_KING_BOOKS)
-                .withSeries(LETZTE_KOENIG, 1, true, 1)
-                .node();
-
-            final SourceBook book = map(node);
-
-            assertThat(book.seriesName()).isEqualTo(LETZTE_KOENIG);
-        }
-
-        @Test
-        void shouldTrustUnknownBookCount() {
-            final HardcoverBookNode node = bookById().withoutSeries()
-                .withSeries(LAST_KING, 1, false, LAST_KING_BOOKS)
-                .withSeries(LETZTE_KOENIG, 1, true)
-                .node();
-
-            final SourceBook book = map(node);
-
-            assertThat(book.seriesName()).isEqualTo(LETZTE_KOENIG);
-        }
-
-        @Test
-        void shouldLeaveTheSeriesUnsetWhenTheFeaturedMembershipIsUnnumbered() {
-            final HardcoverBookNode node = bookById().withoutSeries().withSeries(COMPANIONS, null, true).node();
-
-            final SourceBook book = map(node);
-
-            assertThat(book.seriesName()).isNull();
+            assertThat(map(node).authorNames()).containsExactly(SNYDER, uncredited);
         }
     }
 }

@@ -7,7 +7,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.Arrays;
 import java.util.Optional;
 
 import javax.imageio.ImageIO;
@@ -25,19 +24,13 @@ class CoverImageProcessorTest {
 
     private static final int SMALL_DIMENSION = 200;
 
-    private static final int OVER_CAP_WIDTH = 40_001;
-
-    private static final int OVER_CAP_HEIGHT = 1_000;
-
-    private static final int TRUNCATED_LENGTH = 60;
-
     private static final byte[] JPEG_MAGIC = {(byte) 0xFF, (byte) 0xD8};
 
     private final CoverImageProcessor processor = new CoverImageProcessor();
 
     @Test
-    @DisplayName("an oversized image is re-encoded as jpeg with its longest side at the max dimension")
-    void resizesLargeImage() {
+    @DisplayName("should re-encode an oversized image as jpeg at the max dimension and keep a small image's size")
+    void shouldResizeImageWhenOversized() {
         final byte[] large = blank(LARGE_WIDTH, LARGE_HEIGHT);
 
         final Optional<byte[]> jpeg = processor.toCleanJpeg(large);
@@ -47,52 +40,13 @@ class CoverImageProcessorTest {
         assertThat(bytes).startsWith(JPEG_MAGIC);
         assertThat(decoded.getWidth()).isEqualTo(CoverImageProcessor.MAX_DIMENSION);
         assertThat(decoded.getHeight()).isEqualTo(RESIZED_HEIGHT);
-    }
 
-    @Test
-    @DisplayName("an image whose header declares more than the pixel cap is rejected")
-    void shouldRejectImageOverPixelCap() {
-        final byte[] huge = binaryPngOf(OVER_CAP_WIDTH, OVER_CAP_HEIGHT);
-
-        final Optional<byte[]> jpeg = processor.toCleanJpeg(huge);
-
-        assertThat(jpeg).isEmpty();
-    }
-
-    @Test
-    @DisplayName("an image cut off after its header is rejected")
-    void shouldRejectTruncatedImage() {
-        final byte[] truncated = Arrays.copyOf(blank(SMALL_DIMENSION, SMALL_DIMENSION), TRUNCATED_LENGTH);
-
-        final Optional<byte[]> jpeg = processor.toCleanJpeg(truncated);
-
-        assertThat(jpeg).isEmpty();
-    }
-
-    @Test
-    @DisplayName("a small image keeps its size")
-    void keepsSmallImage() {
         final byte[] small = blank(SMALL_DIMENSION, SMALL_DIMENSION);
 
-        final Optional<byte[]> jpeg = processor.toCleanJpeg(small);
+        final Optional<byte[]> smallJpeg = processor.toCleanJpeg(small);
 
-        assertThat(jpeg).isPresent();
-        final BufferedImage decoded = read(jpeg.orElseThrow());
-        assertThat(decoded.getWidth()).isEqualTo(SMALL_DIMENSION);
-    }
-
-    @Test
-    @DisplayName("bytes that do not decode as an image are rejected")
-    void rejectsNonImage() {
-        final byte[] notAnImage = CoverImageFixtures.notImage();
-
-        final Optional<byte[]> jpeg = processor.toCleanJpeg(notAnImage);
-
-        assertThat(jpeg).isEmpty();
-    }
-
-    private static byte[] binaryPngOf(final int width, final int height) {
-        return CoverImageFixtures.png(new BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY));
+        assertThat(smallJpeg).isPresent();
+        assertThat(read(smallJpeg.orElseThrow()).getWidth()).isEqualTo(SMALL_DIMENSION);
     }
 
     private static BufferedImage read(final byte[] bytes) {

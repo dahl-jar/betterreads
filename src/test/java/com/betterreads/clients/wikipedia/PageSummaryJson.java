@@ -22,11 +22,6 @@ public final class PageSummaryJson {
         return new PageSummaryJson();
     }
 
-    public PageSummaryJson withExtract(final String extract) {
-        json.put(EXTRACT_FIELD, extract);
-        return this;
-    }
-
     public PageSummaryJson asDisambiguation(final String extract) {
         json.put("type", "disambiguation").put(EXTRACT_FIELD, extract);
         return this;

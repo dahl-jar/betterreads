@@ -60,15 +60,6 @@ abstract class CoverMirrorGateFixture {
             .thenAnswer(call -> startThenWait() ? Optional.of(objectKey) : Optional.empty());
     }
 
-    void holdThenThrow(final String coverUrl) {
-        when(mirrorService.mirror(ISBN, coverUrl)).thenAnswer(call -> {
-            if (startThenWait()) {
-                throw new IllegalStateException(UNREADABLE);
-            }
-            return Optional.empty();
-        });
-    }
-
     boolean lead(final ExecutorService pool, final CoverMirrorGate gate) throws InterruptedException {
         pool.execute(() -> gate.mirror(ISBN, APPLE_COVER));
         return awaitStarted(1);

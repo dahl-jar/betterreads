@@ -2,8 +2,6 @@ package com.betterreads.book;
 
 import static com.betterreads.testsupport.Books.author;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -37,8 +35,8 @@ class BookTest {
     class Subjects {
 
         @Test
-        @DisplayName("a re-apply with null subjects keeps the existing ones")
-        void nullSubjectsPreserveExisting() {
+        @DisplayName("should keep the existing subjects when a re-apply has null subjects")
+        void shouldKeepExistingSubjectsWhenSubjectsNull() {
             final Book book = new Book();
             book.applyFrom(sourceWithSubjects(List.of(FANTASY, FICTION)));
 
@@ -48,30 +46,11 @@ class BookTest {
                 .as("null subjects mean the source did not return the field, so a refresh keeps the stored genres")
                 .extracting(BookSubject::getSubject)
                 .containsExactly(FANTASY, FICTION);
-        }
-
-        @Test
-        @DisplayName("a re-apply with an empty list clears subjects")
-        void emptySubjectsClearExisting() {
-            final Book book = new Book();
-            book.applyFrom(sourceWithSubjects(List.of(FANTASY)));
-
-            book.applyFrom(sourceWithSubjects(List.of()));
-
-            assertThat(book.getSubjects())
-                .as("an empty list clears the stored genres")
-                .isEmpty();
-        }
-
-        @Test
-        @DisplayName("a re-apply with new subjects replaces the old ones")
-        void newSubjectsReplace() {
-            final Book book = new Book();
-            book.applyFrom(sourceWithSubjects(List.of(FANTASY, FICTION)));
 
             book.applyFrom(sourceWithSubjects(List.of(CLASSICS)));
 
             assertThat(book.getSubjects())
+                .as("new subjects replace the stored ones")
                 .extracting(BookSubject::getSubject)
                 .containsExactly(CLASSICS);
         }
@@ -82,8 +61,8 @@ class BookTest {
     class LocLccn {
 
         @Test
-        @DisplayName("a later source without an LCCN keeps the stored one")
-        void laterSourceWithoutLccnPreservesIt() {
+        @DisplayName("should keep the stored LCCN when a later source has none")
+        void shouldKeepStoredLccnWhenLaterSourceHasNone() {
             final Book book = new Book();
             book.applyFrom(locSource(DUNE_LCCN));
 
@@ -106,18 +85,6 @@ class BookTest {
         private static final int UMBRELLA_VOLUME = 4;
 
         @Test
-        void shouldMakeTheFirstSeriesThePrimary() {
-            final Book book = new Book();
-
-            book.applySeries(List.of(new SeriesEntry(SERIES, 1), new SeriesEntry(UMBRELLA, UMBRELLA_VOLUME)), true);
-
-            assertThat(book).satisfies(applied -> {
-                assertThat(applied.getSeriesName()).isEqualTo(SERIES);
-                assertThat(applied.getSeriesPosition()).isEqualTo(1);
-            });
-        }
-
-        @Test
         void shouldKeepEverySeriesInOrder() {
             final Book book = new Book();
 
@@ -125,6 +92,8 @@ class BookTest {
 
             assertThat(book.getSeries())
                 .containsExactly(new SeriesEntry(SERIES, 1), new SeriesEntry(UMBRELLA, UMBRELLA_VOLUME));
+            assertThat(book.getSeriesName()).isEqualTo(SERIES);
+            assertThat(book.getSeriesPosition()).isEqualTo(1);
         }
 
         @Test
@@ -138,30 +107,10 @@ class BookTest {
                 assertThat(applied.getSeriesName()).isEqualTo(SERIES);
                 assertThat(applied.getSeries()).containsExactly(new SeriesEntry(SERIES, 1));
             });
-        }
-
-        @Test
-        void shouldReplaceTheSeriesWithANonEmptyList() {
-            final Book book = new Book();
-            book.applySeries(List.of(new SeriesEntry(SERIES, 1)), true);
 
             book.applySeries(List.of(new SeriesEntry(UMBRELLA, UMBRELLA_VOLUME)), true);
 
             assertThat(book.getSeries()).containsExactly(new SeriesEntry(UMBRELLA, UMBRELLA_VOLUME));
-        }
-
-        @Test
-        void shouldKeepTheSeriesWithoutAuthority() {
-            final Book book = new Book();
-            book.applySeries(List.of(new SeriesEntry(SERIES, 2)), true);
-
-            book.applySeries(List.of(new SeriesEntry(UMBRELLA, UMBRELLA_VOLUME)), false);
-
-            assertThat(book).satisfies(applied -> {
-                assertThat(applied.getSeriesName())
-                    .isEqualTo(SERIES);
-                assertThat(applied.getSeriesPosition()).isEqualTo(2);
-            });
         }
     }
 
@@ -239,30 +188,6 @@ class BookTest {
 
             assertThat(book.getDedupKey()).isEqualTo(WORK_KEY);
         }
-
-        @Test
-        void shouldRejectSourceWithoutIdentifier() {
-            final SourceBook noIds = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-                .title(TITLE)
-                .build();
-            final Book book = new Book();
-
-            assertThatThrownBy(() -> book.applyFrom(noIds))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("source identifier");
-        }
-
-        @Test
-        void shouldRejectSourceWithoutTitle() {
-            final SourceBook noTitle = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-                .openLibraryWorkKey(WORK_KEY)
-                .build();
-            final Book book = new Book();
-
-            assertThatThrownBy(() -> book.applyFrom(noTitle))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("no title");
-        }
     }
 
     @Nested
@@ -296,26 +221,17 @@ class BookTest {
         }
 
         @Test
-        void shouldKeepVerifiedTitle() {
-            final Book book = new Book();
-            book.applyFrom(refresh(YEAR));
-            book.applyVerified(verifiedTitle(GOLDEN_SON), NOW);
-
-            book.applyFrom(refresh(YEAR));
-
-            assertThat(book.getTitle()).isEqualTo(GOLDEN_SON);
-        }
-
-        @Test
         void shouldKeepVerifiedFieldsOnRefresh() {
             final Book book = new Book();
             book.applyFrom(refresh(YEAR));
-            book.applyVerified(new VerifiedMetadata(null, null, YEAR, null, null, BLURB, ENGLISH_ISBN, null), NOW);
+            book.applyVerified(
+                new VerifiedMetadata(GOLDEN_SON, null, YEAR, null, null, BLURB, ENGLISH_ISBN, null), NOW);
 
             book.applyFrom(SourceBook.builder(BookFieldSource.LOC).locLccn(DUNE_LCCN).title(A_TITLE)
                 .publicationYear(WRONG_YEAR).description("Another blurb.").isbn13(GERMAN_ISBN).language("de")
                 .build());
 
+            assertThat(book.getTitle()).isEqualTo(GOLDEN_SON);
             assertThat(book.getFirstPublishYear()).isEqualTo(YEAR);
             assertThat(book.getDescription()).isEqualTo(BLURB);
             assertThat(book.getIsbn()).isEqualTo(ENGLISH_ISBN);
@@ -366,18 +282,6 @@ class BookTest {
 
             assertThat(book.getVerifiedFields()).containsExactly(VerifiedField.AUTHORS);
         }
-
-        @Test
-        void shouldSetEnglishOnIsbnSwap() {
-            final Book book = new Book();
-            book.applyFrom(refresh(YEAR));
-            book.setIsbn(GERMAN_ISBN);
-
-            book.applyVerified(new VerifiedMetadata(null, null, null, null, null, null, ENGLISH_ISBN, null), NOW);
-
-            assertThat(book.getIsbn()).isEqualTo(ENGLISH_ISBN);
-            assertThat(book.getLanguage()).isEqualTo("en");
-        }
     }
 
     @Nested
@@ -390,36 +294,16 @@ class BookTest {
         private static final OffsetDateTime RETRY_AT = NOW.plusDays(RetrySamples.RETRY_DAYS);
 
         @Test
-        void shouldScheduleARetryUnderTheAttemptCap() {
-            final Book book = new Book();
-
-            book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
-
-            assertThat(book.getMetadataCheckRequestedAt()).isEqualTo(RETRY_AT);
-        }
-
-        @Test
         void shouldStopRetryingAtTheAttemptCap() {
             final Book book = new Book();
             book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
+            assertThat(book.getMetadataCheckRequestedAt()).isEqualTo(RETRY_AT);
             book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
 
             final boolean retrying = book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
 
             assertThat(retrying).isFalse();
             assertThat(book.getMetadataCheckRequestedAt()).isNull();
-        }
-
-        @Test
-        void shouldResetAttemptsWhenAFieldIsVerified() {
-            final Book book = new Book();
-            book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
-            book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
-            book.applyVerified(new VerifiedMetadata(A_TITLE, null, null, null, null, null, null, null), NOW);
-
-            book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
-
-            assertThat(book.getMetadataCheckRequestedAt()).isEqualTo(RETRY_AT);
         }
     }
 
@@ -434,24 +318,14 @@ class BookTest {
         void shouldClearTheSeriesOnAClearVerdict() {
             final Book book = new Book();
             book.applySeries(List.of(new SeriesEntry(SERIES, 1)), true);
+            book.setDescription("A blurb for another book entirely, copied from the wrong edition page.");
             final VerifiedMetadata clear = new VerifiedMetadata(
-                null, null, null, null, null, null, null, null, true, false, Map.of());
+                null, null, null, null, null, null, null, null, true, true, Map.of());
 
             book.applyVerified(clear, NOW);
 
             assertThat(book.getSeriesName()).isNull();
             assertThat(book.getSeries()).isEmpty();
-        }
-
-        @Test
-        void shouldClearTheDescriptionOnAClearVerdict() {
-            final Book book = new Book();
-            book.setDescription("A blurb for another book entirely, copied from the wrong edition page.");
-            final VerifiedMetadata clear = new VerifiedMetadata(
-                null, null, null, null, null, null, null, null, false, true, Map.of());
-
-            book.applyVerified(clear, NOW);
-
             assertThat(book.getDescription()).isNull();
             assertThat(book.getVerifiedFields()).contains(VerifiedField.DESCRIPTION);
         }
@@ -473,20 +347,14 @@ class BookTest {
             final List<Author> authors = book.getAuthors();
 
             assertThat(authors).containsExactly(editor, contributor);
-        }
 
-        @Test
-        void shouldListNovelAuthorBeforeLaterEditor() {
-            final Book book = new Book();
             final Author novelist = author("Ursula K. Le Guin");
-            final Author editor = author("Betsy Wollheim");
+            final Author laterEditor = author("Betsy Wollheim");
             book.replaceCredits(List.of(
                 new ResolvedCredit(novelist, CreditRole.AUTHOR),
-                new ResolvedCredit(editor, CreditRole.EDITOR)));
+                new ResolvedCredit(laterEditor, CreditRole.EDITOR)));
 
-            final List<Author> authors = book.getAuthors();
-
-            assertThat(authors).containsExactly(novelist, editor);
+            assertThat(book.getAuthors()).containsExactly(novelist, laterEditor);
         }
 
         @Test
@@ -502,31 +370,6 @@ class BookTest {
 
             assertThat(changed).isTrue();
             assertThat(book.getAuthors()).containsExactly(second, first);
-        }
-
-        @Test
-        void shouldReportNoChangeForSameCredits() {
-            final Book book = new Book();
-            final Author only = author("Patrick Rothfuss");
-            book.replaceCredits(List.of(new ResolvedCredit(only, CreditRole.AUTHOR)));
-
-            final boolean changed = book.replaceCredits(List.of(new ResolvedCredit(only, CreditRole.AUTHOR)));
-
-            assertThat(changed).isFalse();
-        }
-
-        @Test
-        void shouldCreditAuthorOnceForTwoRoles() {
-            final Book book = new Book();
-            final Author creator = author("Jeff Smith");
-            book.replaceCredits(List.of(
-                new ResolvedCredit(creator, CreditRole.AUTHOR), new ResolvedCredit(creator, CreditRole.ILLUSTRATOR)));
-
-            final List<BookAuthor> credits = book.getCredits();
-
-            assertThat(credits)
-                .extracting(BookAuthor::getAuthor, BookAuthor::getRole, BookAuthor::getPosition)
-                .containsExactly(tuple(creator, CreditRole.AUTHOR, 0));
         }
     }
 

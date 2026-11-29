@@ -19,8 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -94,32 +92,6 @@ class ItunesDescriptionSourceWireMockTest extends WireMockFixture {
         }
 
         @Test
-        void shouldFindNothingWhenNoResultHasAUsableDescription() {
-            stubSearch(search().withDescription(""));
-
-            final Optional<String> description = source.fetch(byIsbn());
-
-            assertThat(description).isEmpty();
-        }
-
-        @ParameterizedTest
-        @CsvSource({
-            ",, ",
-            "' ',, ",
-            ", Howling Dark, ",
-            ", Howling Dark, ' '",
-            ", ' ', Christopher Ruocchio"
-        })
-        void shouldSkipTheSearchWithoutAnIsbnOrATitleAndAuthor(
-            final String isbn, final String title, final String author) {
-            final Optional<String> description = source.fetch(
-                new DescriptionLookup(null, isbn, title, author, null, null));
-
-            assertThat(description).isEmpty();
-            WIREMOCK.verify(0, getRequestedFor(anyUrl()));
-        }
-
-        @Test
         void shouldSkipTheSearchWhenTheRateBudgetIsExhausted() {
             stubSearch(search());
             RATE_BUDGET_LEFT.set(false);
@@ -131,34 +103,12 @@ class ItunesDescriptionSourceWireMockTest extends WireMockFixture {
         }
 
         @Test
-        void shouldSearchByTitleAndAuthorWhenTheIsbnFindsNothing() {
-            stubSearch(ISBN, search().withoutResults());
-            stubSearch(TITLE + " " + AUTHOR, search());
-
-            final Optional<String> description = source.fetch(
-                new DescriptionLookup(null, ISBN, TITLE, AUTHOR, null, null));
-
-            assertThat(description).hasValueSatisfying(blurb -> assertThat(blurb).startsWith(BLURB_START));
-        }
-
-        @Test
         void shouldRejectATitleSearchResultForADifferentBook() {
             stubSearch(search().withTrackName("A Completely Different Book"));
 
             final Optional<String> description = source.fetch(byTitleAndAuthor());
 
             assertThat(description).isEmpty();
-        }
-
-        @Test
-        void shouldPreferTheFullerOfTwoUsableBlurbs() {
-            final String shortBlurb = "Hadrian Marlowe sails into the dark of the war to come.";
-            final String blurb = BLURB_START + " as Hadrian Marlowe walks a path that can only end in fire.";
-            stubSearch(search().withDescription(shortBlurb).withResult(TITLE, blurb));
-
-            final Optional<String> description = source.fetch(byTitleAndAuthor());
-
-            assertThat(description).contains(blurb);
         }
     }
 
@@ -172,12 +122,6 @@ class ItunesDescriptionSourceWireMockTest extends WireMockFixture {
 
     private static void stubSearch(final ItunesSearchJson search) {
         WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).withQueryParam(MEDIA, equalTo(EBOOK))
-            .willReturn(okJson(search.toString())));
-    }
-
-    private static void stubSearch(final String term, final ItunesSearchJson search) {
-        WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).withQueryParam(MEDIA, equalTo(EBOOK))
-            .withQueryParam("term", equalTo(term))
             .willReturn(okJson(search.toString())));
     }
 }

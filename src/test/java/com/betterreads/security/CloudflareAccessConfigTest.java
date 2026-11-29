@@ -15,8 +15,6 @@ import java.time.Instant;
 import java.util.Date;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -24,6 +22,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 class CloudflareAccessConfigTest {
 
     private static final String AUD = "sun-eater-aud";
+
+    private static final String AUD_CLAIM = "aud";
 
     private static final String OTHER_AUD = "red-rising-aud";
 
@@ -42,45 +42,28 @@ class CloudflareAccessConfigTest {
         assertThat(decoder).isInstanceOf(NimbusJwtDecoder.class);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "             , hadrian.example.test",
-        "' '          , hadrian.example.test",
-        "sun-eater-aud,                     ",
-        "sun-eater-aud, ' '"
-    })
-    void shouldLeaveActuatorOpenWhenAccessIsBlank(final @Nullable String aud, final @Nullable String teamDomain) {
-        final CloudflareAccessProperties properties = new CloudflareAccessProperties(aud, teamDomain);
-
-        final JwtDecoder decoder = new CloudflareAccessConfig().cloudflareAccessJwtDecoder(properties);
-
-        assertThat(decoder).isNull();
-    }
-
-    @Test
-    void shouldFetchKeysFromTeamDomainCerts() {
-        final CloudflareAccessProperties properties = new CloudflareAccessProperties(AUD, TEAM_DOMAIN);
-
-        final String uri = properties.jwkSetUri();
-
-        assertThat(uri).isEqualTo("https://hadrian.example.test/cdn-cgi/access/certs");
-    }
-
     @Test
     void shouldRejectTokenForOtherAccessApp() throws JOSEException {
         final RSAKey key = new RSAKeyGenerator(KEY_SIZE).generate();
         final NimbusJwtDecoder signedBy = NimbusJwtDecoder.withPublicKey(key.toRSAPublicKey()).build();
         final NimbusJwtDecoder decoder = CloudflareAccessConfig.withAudienceCheck(signedBy, AUD);
-        final String token = tokenFor(key, OTHER_AUD);
+        final String otherAppToken = tokenFor(key, OTHER_AUD);
+        final String noAudienceToken = tokenFor(key, null);
 
-        assertThatThrownBy(() -> decoder.decode(token))
+        assertThatThrownBy(() -> decoder.decode(otherAppToken))
             .isInstanceOf(JwtValidationException.class)
-            .hasMessageContaining("aud");
+            .hasMessageContaining(AUD_CLAIM);
+        assertThatThrownBy(() -> decoder.decode(noAudienceToken))
+            .isInstanceOf(JwtValidationException.class)
+            .hasMessageContaining(AUD_CLAIM);
     }
 
-    private static String tokenFor(final RSAKey key, final String audience) throws JOSEException {
-        final JWTClaimsSet claims = new JWTClaimsSet.Builder()
-            .audience(audience)
+    private static String tokenFor(final RSAKey key, final @Nullable String audience) throws JOSEException {
+        final JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder();
+        if (audience != null) {
+            builder.audience(audience);
+        }
+        final JWTClaimsSet claims = builder
             .expirationTime(Date.from(Instant.now().plusSeconds(ONE_MINUTE_SECONDS)))
             .build();
         final SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);

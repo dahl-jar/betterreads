@@ -16,23 +16,8 @@ class CoverWrongImageTest {
         final boolean wrong = check.isWrongImage(thumbnail);
 
         assertThat(wrong).isFalse();
-    }
-
-    @Test
-    void shouldCallALandscapeImageWrong() {
         final byte[] photo = patterned(200, 150);
-
-        final boolean wrong = check.isWrongImage(photo);
-
-        assertThat(wrong).isTrue();
-    }
-
-    @Test
-    void shouldCallBytesThatAreNotAnImageWrong() {
-        final byte[] notImage = CoverImageFixtures.notImage();
-
-        final boolean wrong = check.isWrongImage(notImage);
-
-        assertThat(wrong).isTrue();
+        assertThat(check.isWrongImage(photo)).isTrue();
+        assertThat(check.isWrongImage(CoverImageFixtures.notImage())).isTrue();
     }
 }

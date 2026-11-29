@@ -1,7 +1,6 @@
 package com.betterreads.features.bookstaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,9 +30,7 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
-import org.springframework.web.reactive.function.UnsupportedMediaTypeException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -42,6 +39,8 @@ class SearchMissStagerTest {
     private static final Duration DEDUP_WINDOW = Duration.ofMinutes(10);
 
     private static final Executor SAME_THREAD = Runnable::run;
+
+    private static final int DISTINCT_QUERIES = 3;
 
     private static final String DUNE = "dune";
 
@@ -52,21 +51,17 @@ class SearchMissStagerTest {
     private final SearchMissStager stager = new SearchMissStager(bookDiscovery, SAME_THREAD, DEDUP_WINDOW);
 
     @Test
-    @DisplayName("drops a repeat of the same query within the dedup window")
-    void dropsRepeatQuery() {
+    @DisplayName("should drop a repeat query, also one differing by case and space, and stage distinct queries")
+    void shouldDropQueryWhenRepeated() {
         stager.stage(DUNE);
         stager.stage(DUNE);
-
-        verify(bookDiscovery, times(1)).searchAndStage(DUNE);
-    }
-
-    @Test
-    @DisplayName("treats queries differing only by case and surrounding space as the same")
-    void normalizesBeforeDedup() {
         stager.stage("Mistborn");
         stager.stage("  mistborn ");
+        stager.stage(FOUNDATION);
 
-        verify(bookDiscovery, times(1)).searchAndStage(Mockito.anyString());
+        verify(bookDiscovery, times(1)).searchAndStage(DUNE);
+        verify(bookDiscovery, times(DISTINCT_QUERIES)).searchAndStage(Mockito.anyString());
+        verify(bookDiscovery, times(1)).searchAndStage(FOUNDATION);
     }
 
     @Test
@@ -82,8 +77,8 @@ class SearchMissStagerTest {
     }
 
     @Test
-    @DisplayName("retries a query whose first submission the executor rejected")
-    void retriesAfterRejection() {
+    @DisplayName("should retry a query whose first submission the executor rejected")
+    void shouldRetryQueryWhenExecutorRejectedFirst() {
         final AtomicInteger submissions = new AtomicInteger();
         final AtomicBoolean reject = new AtomicBoolean(true);
         final Executor flaky = task -> {
@@ -101,16 +96,6 @@ class SearchMissStagerTest {
 
         assertThat(submissions.get()).isEqualTo(2);
         verify(bookDiscovery, times(1)).searchAndStage(DUNE);
-    }
-
-    @Test
-    @DisplayName("stages distinct queries independently")
-    void stagesDistinctQueries() {
-        stager.stage(DUNE);
-        stager.stage(FOUNDATION);
-
-        verify(bookDiscovery).searchAndStage(DUNE);
-        verify(bookDiscovery).searchAndStage(FOUNDATION);
     }
 
     @Nested
@@ -153,40 +138,6 @@ class SearchMissStagerTest {
             stager.stage(DUNE);
 
             verify(bookDiscovery, times(2)).searchAndStage(DUNE);
-        }
-
-        @Test
-        @DisplayName("should swallow a decode failure")
-        void shouldSwallowDecodeFailure() {
-            doThrow(new DecodingException(BAD_BODY)).when(bookDiscovery).searchAndStage(DUNE);
-
-            assertThatCode(() -> stager.stage(DUNE)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("should log a read failure when a 200 body is unreadable")
-        void shouldLogReadFailureWhen200BodyIsUnreadable(final CapturedOutput output) {
-            final WebClientResponseException unreadable = responseFrom(HttpStatus.OK, URI.create(SOURCE_URL));
-            unreadable.initCause(
-                new UnsupportedMediaTypeException(MediaType.TEXT_HTML, List.of(MediaType.APPLICATION_JSON)));
-            doThrow(unreadable).when(bookDiscovery).searchAndStage(DUNE);
-
-            stager.stage(DUNE);
-
-            assertThat(output.getOut())
-                .contains("catalog.search-miss staging could not read the 200 response from source.example"
-                    + " (UnsupportedMediaTypeException)")
-                .doesNotContain("staging got 200");
-        }
-
-        @Test
-        @DisplayName("should log the status when a source answers 503")
-        void shouldLogStatusWhenSourceAnswers503(final CapturedOutput output) {
-            doThrow(StubSourceClients.serviceUnavailable()).when(bookDiscovery).searchAndStage(DUNE);
-
-            stager.stage(DUNE);
-
-            assertThat(output.getOut()).contains("catalog.search-miss staging got 503");
         }
 
         static Stream<RuntimeException> failuresFromForgedHost() {

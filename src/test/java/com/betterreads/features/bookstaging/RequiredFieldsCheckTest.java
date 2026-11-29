@@ -1,6 +1,5 @@
 package com.betterreads.features.bookstaging;
 
-import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.SourceBook;
 import com.betterreads.booksource.SourceBooks;
 import com.betterreads.features.bookstaging.RequiredFieldsCheck.MissingFields;
@@ -13,7 +12,6 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -34,93 +32,45 @@ class RequiredFieldsCheckTest {
 
     private final RequiredFieldsCheck requiredFields = new RequiredFieldsCheck();
 
-    @Test
-    @DisplayName("a book with title, author, cover, description, year, and ISBN is missing nothing")
-    void completeBookIsMissingNothing() {
-        final SourceBook book = complete().build();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("requiredFieldCases")
+    @DisplayName("should report each required field as the one missing field when it is absent or too short")
+    void shouldReportFieldWhenRequiredFieldAbsent(
+        final String name, final UnaryOperator<SourceBook.Builder> change, final List<String> expectedMissing) {
+        final SourceBook book = change.apply(complete()).build();
 
         final MissingFields result = requiredFields.check(book);
 
-        assertThat(result.isReady()).isTrue();
+        assertThat(result.missing()).containsExactlyElementsOf(expectedMissing);
+        assertThat(result.isReady()).isEqualTo(expectedMissing.isEmpty());
     }
 
-    @ParameterizedTest(name = "a book with no {0} is reported missing it")
-    @MethodSource("eachRequiredFieldAbsent")
-    @DisplayName("each required field, when absent, is the one field reported missing")
-    void eachAbsentRequiredFieldIsReported(
-        final String field, final UnaryOperator<SourceBook.Builder> absent) {
-        final SourceBook book = absent.apply(complete()).build();
-
-        final MissingFields result = requiredFields.check(book);
-
-        assertThat(result.missing()).containsExactly(field);
-    }
-
-    static Stream<Arguments> eachRequiredFieldAbsent() {
+    static Stream<Arguments> requiredFieldCases() {
         return Stream.of(
-            arguments(MISSING_TITLE, (UnaryOperator<SourceBook.Builder>) b -> b.title(null)),
-            arguments(MISSING_AUTHOR, (UnaryOperator<SourceBook.Builder>) b -> b.authors(null)),
-            arguments(MISSING_COVER, (UnaryOperator<SourceBook.Builder>) b -> b.coverUrl(null)),
-            arguments(MISSING_DESCRIPTION,
-                (UnaryOperator<SourceBook.Builder>) b -> b.description(null)),
-            arguments(MISSING_YEAR, (UnaryOperator<SourceBook.Builder>) b -> b.publicationYear(null)),
-            arguments(MISSING_ISBN, (UnaryOperator<SourceBook.Builder>) b -> b.isbn13(null)));
-    }
-
-    @Test
-    @DisplayName("a whitespace-only title is reported missing the title")
-    void blankTitleIsReported() {
-        final SourceBook book = complete().title("   ").build();
-
-        final MissingFields result = requiredFields.check(book);
-
-        assertThat(result.missing())
-            .as("a title of only spaces counts as missing")
-            .containsExactly(MISSING_TITLE);
-    }
-
-    @Test
-    @DisplayName("a book with an empty author list is reported missing the author")
-    void emptyAuthorListIsReported() {
-        final SourceBook book = complete().authors(List.of()).build();
-
-        final MissingFields result = requiredFields.check(book);
-
-        assertThat(result.missing())
-            .as("an empty author list leaves the book unshowable, like a null one")
-            .containsExactly(MISSING_AUTHOR);
-    }
-
-    static Stream<Arguments> descriptionsAroundTheFloor() {
-        return Stream.of(
-            arguments("Nineteen characters", true),
-            arguments("Twenty characters ok", false),
-            arguments("   Nineteen characters   ", true));
-    }
-
-    @ParameterizedTest(name = "\"{0}\" missing: {1}")
-    @MethodSource("descriptionsAroundTheFloor")
-    @DisplayName("should report a description under 20 characters after trimming as missing")
-    void shouldReportDescriptionUnderTwentyCharactersAsMissing(final String description, final boolean missing) {
-        final SourceBook book = complete().description(description).build();
-
-        final MissingFields result = requiredFields.check(book);
-
-        assertThat(result.missing().contains(MISSING_DESCRIPTION)).isEqualTo(missing);
-    }
-
-    @Test
-    @DisplayName("a book missing several fields names all of them")
-    void multipleMissingFieldsAreAllReported() {
-        final SourceBook sparse = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-            .title(DuneBooks.TITLE)
-            .build();
-
-        final MissingFields result = requiredFields.check(sparse);
-
-        assertThat(result.missing())
-            .containsExactlyInAnyOrder(
-                MISSING_AUTHOR, MISSING_COVER, MISSING_DESCRIPTION, MISSING_YEAR, MISSING_ISBN);
+            arguments("complete book", (UnaryOperator<SourceBook.Builder>) b -> b, List.of()),
+            arguments("no title", (UnaryOperator<SourceBook.Builder>) b -> b.title(null), List.of(MISSING_TITLE)),
+            arguments("blank title", (UnaryOperator<SourceBook.Builder>) b -> b.title("   "),
+                List.of(MISSING_TITLE)),
+            arguments("no author", (UnaryOperator<SourceBook.Builder>) b -> b.authors(null),
+                List.of(MISSING_AUTHOR)),
+            arguments("empty author list", (UnaryOperator<SourceBook.Builder>) b -> b.authors(List.of()),
+                List.of(MISSING_AUTHOR)),
+            arguments("no cover", (UnaryOperator<SourceBook.Builder>) b -> b.coverUrl(null),
+                List.of(MISSING_COVER)),
+            arguments("no description", (UnaryOperator<SourceBook.Builder>) b -> b.description(null),
+                List.of(MISSING_DESCRIPTION)),
+            arguments("description of 19 characters",
+                (UnaryOperator<SourceBook.Builder>) b -> b.description("Nineteen characters"),
+                List.of(MISSING_DESCRIPTION)),
+            arguments("description of 20 characters",
+                (UnaryOperator<SourceBook.Builder>) b -> b.description("Twenty characters ok"), List.of()),
+            arguments("description of 19 characters around spaces",
+                (UnaryOperator<SourceBook.Builder>) b -> b.description("   Nineteen characters   "),
+                List.of(MISSING_DESCRIPTION)),
+            arguments("no year", (UnaryOperator<SourceBook.Builder>) b -> b.publicationYear(null),
+                List.of(MISSING_YEAR)),
+            arguments("no ISBN", (UnaryOperator<SourceBook.Builder>) b -> b.isbn13(null),
+                List.of(MISSING_ISBN)));
     }
 
     private static SourceBook.Builder complete() {

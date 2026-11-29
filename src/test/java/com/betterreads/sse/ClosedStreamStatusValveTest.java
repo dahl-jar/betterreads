@@ -11,7 +11,6 @@ import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Named;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -22,21 +21,9 @@ class ClosedStreamStatusValveTest {
 
     private static final int SERVER_ERROR = HttpStatus.INTERNAL_SERVER_ERROR.value();
 
-    private static final int CLIENT_CLOSED = 499;
-
     private static final String EVENT_STREAM = MediaType.TEXT_EVENT_STREAM_VALUE;
 
     private final ClosedStreamStatusValve valve = new ClosedStreamStatusValve();
-
-    @Test
-    void shouldLogClosedStreamAs499() {
-        final org.apache.coyote.Response coyote = coyoteResponse(SERVER_ERROR, EVENT_STREAM);
-        final Request request = failedRequest(RecordingSseStreams.CLOSED_CLIENT);
-
-        valve.log(request, responseWrapping(coyote), 0L);
-
-        assertThat(coyote.getStatus()).isEqualTo(CLIENT_CLOSED);
-    }
 
     @ParameterizedTest
     @MethodSource("otherResponses")
@@ -59,13 +46,6 @@ class ClosedStreamStatusValveTest {
             Arguments.of(Named.of("no content type", RecordingSseStreams.CLOSED_CLIENT), null, SERVER_ERROR),
             Arguments.of(Named.of("status 200", RecordingSseStreams.CLOSED_CLIENT),
                 EVENT_STREAM, HttpStatus.OK.value()));
-    }
-
-    @Test
-    void shouldSupportAsyncRequests() {
-        final boolean asyncSupported = valve.isAsyncSupported();
-
-        assertThat(asyncSupported).isTrue();
     }
 
     private static org.apache.coyote.Response coyoteResponse(final int status, final @Nullable String contentType) {

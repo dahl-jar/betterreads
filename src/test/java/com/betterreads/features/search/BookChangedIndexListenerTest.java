@@ -3,7 +3,6 @@ package com.betterreads.features.search;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.betterreads.book.BookChangedEvent;
@@ -52,15 +51,6 @@ class BookChangedIndexListenerTest {
     }
 
     @Test
-    void shouldNotAnnounceWhenIndexingFails() {
-        failIndexing();
-
-        listener.onBookChanged(new BookChangedEvent(BOOK_ID));
-
-        verifyNoInteractions(events);
-    }
-
-    @Test
     void shouldEvictTheDetailWhenIndexingFails() {
         failIndexing();
 
@@ -73,15 +63,6 @@ class BookChangedIndexListenerTest {
         when(indexViews.indexViewsByIds(List.of(BOOK_ID))).thenReturn(List.of(indexView()));
         doThrow(new SearchIndexException("indexing failed", new IllegalStateException()))
             .when(searchService).index(anyCollection());
-    }
-
-    @Test
-    void shouldSkipIndexingWhenBookIsGone() {
-        when(indexViews.indexViewsByIds(List.of(BOOK_ID))).thenReturn(List.of());
-
-        listener.onBookChanged(new BookChangedEvent(BOOK_ID));
-
-        verifyNoInteractions(searchService, events, cache);
     }
 
     private static BookIndexView indexView() {

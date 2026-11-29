@@ -11,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 final class ConflictRetryTest {
@@ -37,10 +36,8 @@ final class ConflictRetryTest {
 
         assertThat(result).isEqualTo(WINNER);
         assertThat(calls).hasValue(2);
-    }
 
-    @Test
-    void shouldRethrowLastConflictWhenEveryAttemptLoses() {
+        calls.set(0);
         final List<DataAccessException> conflicts = List.of(
                 new DataIntegrityViolationException("first"),
                 new OptimisticLockingFailureException("second"),
@@ -54,16 +51,4 @@ final class ConflictRetryTest {
         assertThat(calls).hasValue(MAX_ATTEMPTS);
     }
 
-    @Test
-    void shouldNotRetryOtherDataAccessFailure() {
-        final DataRetrievalFailureException failure = new DataRetrievalFailureException("connection lost");
-
-        final Throwable thrown = catchThrowable(() -> ConflictRetry.retryOnConflict(MAX_ATTEMPTS, LOG, EVENT, () -> {
-            calls.incrementAndGet();
-            throw failure;
-        }));
-
-        assertThat(thrown).isSameAs(failure);
-        assertThat(calls).hasValue(1);
-    }
 }

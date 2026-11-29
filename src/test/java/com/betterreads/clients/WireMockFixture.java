@@ -12,8 +12,6 @@ public class WireMockFixture {
 
     protected static final int READ_TIMEOUT_MS = 5000;
 
-    protected static final int HTTP_UNAUTHORIZED = 401;
-
     protected static final int HTTP_NOT_FOUND = 404;
 
     protected static final int HTTP_TOO_MANY_REQUESTS = 429;

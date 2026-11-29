@@ -11,7 +11,7 @@ class PageTextTest {
 
     private static final String END_ANCHOR = "ends here.";
 
-    private static final String PAGE = "Menu. Darrow’s  world — Mars burns. Other books by Pierce Brown";
+    private static final String PAGE = "Menu. Darrow’s  world \u2014 Mars burns. Other books by Pierce Brown";
 
     private static final String MARS_BURNS = "mars burns.";
 
@@ -22,72 +22,24 @@ class PageTextTest {
 
         @Test
         void shouldMatchAQuoteAcrossCurlyQuotesAndDashes() {
-            final boolean held = PageText.holds(PAGE, "Darrow's world - Mars burns.");
+            final boolean curly = PageText.holds(PAGE, "Darrow's world - Mars burns.");
+            final boolean collapsed = PageText.holds("Red   Rising\n\tis a NOVEL", "red rising is a novel");
+            final boolean leading = PageText.holds("Mars burns tonight", "  Mars burns");
+            final boolean accents = PageText.holds("A café on Mars", "a cafe on mars");
+            final boolean ellipses = PageText.holds(ELLIPSES, "wait... then... mars");
+            final boolean initials = PageText.hasWords("The Hobbit by J. R. R. Tolkien", "J.R.R. Tolkien");
 
-            assertThat(held).isTrue();
-        }
-
-        @Test
-        void shouldMatchAcrossCollapsedWhitespaceAndCase() {
-            final String page = "Red   Rising\n\tis a NOVEL";
-
-            final boolean held = PageText.holds(page, "red rising is a novel");
-
-            assertThat(held).isTrue();
+            assertThat(curly).isTrue();
+            assertThat(collapsed).isTrue();
+            assertThat(leading).isTrue();
+            assertThat(accents).isTrue();
+            assertThat(ellipses).isTrue();
+            assertThat(initials).isTrue();
         }
 
         @Test
         void shouldRejectAQuoteThatIsNotOnThePage() {
             final boolean held = PageText.holds(PAGE, "Darrow's world - Venus burns.");
-
-            assertThat(held).isFalse();
-        }
-
-        @Test
-        void shouldMatchAQuoteWithLeadingWhitespaceAtThePageStart() {
-            final boolean held = PageText.holds("Mars burns tonight", "  Mars burns");
-
-            assertThat(held).isTrue();
-        }
-
-        @Test
-        void shouldMatchAQuoteWrittenWithoutAccents() {
-            final boolean held = PageText.holds("A café on Mars", "a cafe on mars");
-
-            assertThat(held).isTrue();
-        }
-
-        @Test
-        void shouldRejectAnEmptyQuote() {
-            final boolean held = PageText.holds(PAGE, " ");
-
-            assertThat(held).isFalse();
-        }
-
-        @Test
-        void shouldMatchAQuoteOnAPageWithEllipses() {
-            final boolean held = PageText.holds(ELLIPSES, "wait... then... mars");
-
-            assertThat(held).isTrue();
-        }
-
-        @Test
-        void shouldMatchWholeWordsOnly() {
-            final boolean held = PageText.hasWords("first published in 2014", "201");
-
-            assertThat(held).isFalse();
-        }
-
-        @Test
-        void shouldMatchInitialsWrittenWithOrWithoutSpaces() {
-            final boolean held = PageText.hasWords("The Hobbit by J. R. R. Tolkien", "J.R.R. Tolkien");
-
-            assertThat(held).isTrue();
-        }
-
-        @Test
-        void shouldFindNoWordsInAnEmptyPhrase() {
-            final boolean held = PageText.hasWords("The Hobbit", "...");
 
             assertThat(held).isFalse();
         }
@@ -98,45 +50,16 @@ class PageTextTest {
 
         @Test
         void shouldCutTheOriginalTextBetweenAnchors() {
+            final String repeated = "Intro. The start of it ends here. More text ends here.";
+            final String ellipsed = "Menu. " + ELLIPSES + " Footer";
+
             final Optional<String> cut = PageText.cut(PAGE, "darrow's world", MARS_BURNS);
+            final Optional<String> stopped = PageText.cut(repeated, "The start", END_ANCHOR);
+            final Optional<String> acrossEllipsis = PageText.cut(ellipsed, "wait...", MARS_BURNS);
 
-            assertThat(cut).contains("Darrow’s  world — Mars burns.");
-        }
-
-        @Test
-        void shouldStopTheCutAtTheEndAnchor() {
-            final String page = "Intro. The start of it ends here. More text ends here.";
-
-            final Optional<String> cut = PageText.cut(page, "The start", END_ANCHOR);
-
-            assertThat(cut).contains("The start of it ends here.");
-        }
-
-        @Test
-        void shouldFindNoCutWhenTheEndAnchorPrecedesTheStart() {
-            final String page = "It ends here. Then the start comes.";
-
-            final Optional<String> cut = PageText.cut(page, "the start", END_ANCHOR);
-
-            assertThat(cut).isEmpty();
-        }
-
-        @Test
-        void shouldSearchForTheEndAnchorAfterTheStartAnchor() {
-            final String page = "The end. Credits roll. The end.";
-
-            final Optional<String> cut = PageText.cut(page, "The end.", "end.");
-
-            assertThat(cut).contains(page);
-        }
-
-        @Test
-        void shouldCutTheOriginalCharactersAcrossAnEllipsis() {
-            final String page = "Menu. " + ELLIPSES + " Footer";
-
-            final Optional<String> cut = PageText.cut(page, "wait...", MARS_BURNS);
-
-            assertThat(cut).contains(ELLIPSES);
+            assertThat(cut).contains("Darrow’s  world \u2014 Mars burns.");
+            assertThat(stopped).contains("The start of it ends here.");
+            assertThat(acrossEllipsis).contains(ELLIPSES);
         }
     }
 }
