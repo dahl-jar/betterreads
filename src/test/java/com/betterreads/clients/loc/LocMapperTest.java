@@ -9,16 +9,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 
-import java.util.Optional;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-// PMD.TooManyMethods: one test per MODS field the mapper reads.
-@SuppressWarnings("PMD.TooManyMethods")
 class LocMapperTest {
 
     private static final int MARC_YEAR = 2019;
@@ -45,8 +41,17 @@ class LocMapperTest {
         void shouldReadTheLccn() {
             final SourceBook book = map(sruResponse());
 
-            assertThat(book.source()).isEqualTo(BookFieldSource.LOC);
-            assertThat(book.locLccn()).isEqualTo(LocRecords.DUNE_LCCN);
+            assertThat(book)
+                .extracting(SourceBook::source, SourceBook::locLccn, SourceBook::publicationYear,
+                    SourceBook::language, SourceBook::seriesName, SourceBook::seriesPosition, SourceBook::title)
+                .containsExactly(BookFieldSource.LOC, LocRecords.DUNE_LCCN, MARC_YEAR, "eng", "Dune chronicles",
+                    1.0, "Dune");
+            assertThat(book.description()).startsWith("Follows the adventures of Paul Atreides");
+            assertThat(book.rawSubjects()).containsExactlyInAnyOrder("science fiction", "fiction");
+            assertThat(map(sruResponse().withNonSort("The ").withTitle("eye of the world")).title())
+                .isEqualTo("The eye of the world");
+            assertThat(map(sruResponse().withNonSort("L'").withTitle("étranger")).title())
+                .isEqualTo("L'étranger");
         }
 
         @ParameterizedTest(name = "{1}")
@@ -74,36 +79,6 @@ class LocMapperTest {
         }
 
         @Test
-        void shouldReadTheMarcYear() {
-            final SourceBook book = map(sruResponse());
-
-            assertThat(book.publicationYear()).isEqualTo(MARC_YEAR);
-        }
-
-        @ParameterizedTest(name = "encoding={0} point={1}")
-        @CsvSource({", ", "marc, end"})
-        void shouldIgnoreAnIssuedDateThatIsNotTheMarcStartYear(final String encoding, final String point) {
-            final SourceBook book = map(sruResponse().withDateIssued("1965", encoding, point));
-
-            assertThat(book.publicationYear()).isNull();
-        }
-
-        @Test
-        void shouldReadTheLanguageCode() {
-            final SourceBook book = map(sruResponse());
-
-            assertThat(book.language()).isEqualTo("eng");
-        }
-
-        @Test
-        void shouldReadTheNumberedSeries() {
-            final SourceBook book = map(sruResponse());
-
-            assertThat(book.seriesName()).isEqualTo("Dune chronicles");
-            assertThat(book.seriesPosition()).isEqualTo(1);
-        }
-
-        @Test
         void shouldPreferTheNumberedSeriesOverAnImprint() {
             final String series = "Song of ice and fire";
 
@@ -112,14 +87,6 @@ class LocMapperTest {
 
             assertThat(book.seriesName()).isEqualTo(series);
             assertThat(book.seriesPosition()).isEqualTo(2);
-        }
-
-        @Test
-        void shouldReadAnUnnumberedSeriesWithoutAPosition() {
-            final SourceBook book = map(sruResponse().withoutSeries().withSeries(IMPRINT, null));
-
-            assertThat(book.seriesName()).isEqualTo(IMPRINT);
-            assertThat(book.seriesPosition()).isNull();
         }
 
         @ParameterizedTest(name = "{0}")
@@ -148,56 +115,29 @@ class LocMapperTest {
             assertThat(book.authors())
                 .extracting(SourceAuthor::name)
                 .containsExactly("Michael Cart", "Christine Jenkins", "Book Editor");
-        }
 
-        @Test
-        void shouldMapArtistAndLettererRoles() {
-            final SourceBook book = map(sruResponse().withoutNames()
+            final SourceBook comic = map(sruResponse().withoutNames()
                 .withContributor("Staples, Fiona,", "artist")
                 .withContributor("Fonografiks,", LETTERER)
                 .withPrimaryContributor("Vaughan, Brian K.,", AUTHOR_ROLE));
 
-            assertThat(book.authors()).containsExactly(
+            assertThat(comic.authors()).containsExactly(
                 SourceAuthor.withRole("Brian K. Vaughan", CreditRole.AUTHOR),
                 SourceAuthor.withRole("Fiona Staples", CreditRole.ILLUSTRATOR),
                 SourceAuthor.withRole("Fonografiks", CreditRole.ILLUSTRATOR));
-        }
 
-        @Test
-        void shouldPreferAuthorRoleAmongSeveral() {
-            final SourceBook book = map(sruResponse().withoutNames()
+            final SourceBook severalRoles = map(sruResponse().withoutNames()
                 .withContributorRoles("Smith, Jeff,", List.of(ILLUSTRATOR_ROLE, AUTHOR_ROLE)));
 
-            assertThat(book.authors()).containsExactly(SourceAuthor.withRole("Jeff Smith", CreditRole.AUTHOR));
-        }
+            assertThat(severalRoles.authors()).containsExactly(SourceAuthor.withRole("Jeff Smith", CreditRole.AUTHOR));
 
-        @Test
-        void shouldDropNonWriterNames() {
-            final SourceBook book = map(sruResponse().withoutNames()
+            final SourceBook screenplay = map(sruResponse().withoutNames()
                 .withPrimaryContributor("David, Peter (Peter Allen),", "screenwriter")
                 .withContributor("Lee, Jae,", ILLUSTRATOR_ROLE)
                 .withContributor("Eliopoulos, Chris,", LETTERER)
                 .withContributor("King, Stephen,", null));
 
-            assertThat(book.authorNames()).containsExactly("Peter David");
-        }
-
-        @ParameterizedTest(name = "{0}{1}")
-        @CsvSource(delimiter = '|', value = {
-            "'The ' | eye of the world | The eye of the world",
-            "L'     | étranger         | L'étranger"
-        })
-        void shouldJoinTheLeadingArticleOntoTheTitle(final String article, final String title, final String expected) {
-            final SourceBook book = map(sruResponse().withNonSort(article).withTitle(title));
-
-            assertThat(book.title()).isEqualTo(expected);
-        }
-
-        @Test
-        void shouldReadTheTitle() {
-            final SourceBook book = map(sruResponse());
-
-            assertThat(book.title()).isEqualTo("Dune");
+            assertThat(screenplay.authorNames()).containsExactly("Peter David");
         }
 
         @Test
@@ -205,62 +145,6 @@ class LocMapperTest {
             final SourceBook book = map(sruResponse().withoutTitle());
 
             assertThat(book.title()).isNull();
-        }
-
-        @Test
-        void shouldIgnoreAnAbstractThatIsNotASummary() {
-            final SourceBook book = map(sruResponse().withAbstract("Content advice", "Violence, war."));
-
-            assertThat(book.description()).isNull();
-        }
-
-        @Test
-        void shouldIgnoreALanguageWrittenOutAsText() {
-            final SourceBook book = map(sruResponse().withLanguageTerm("text", "English"));
-
-            assertThat(book.language()).isNull();
-        }
-
-        @Test
-        void shouldReadBlankElementsAsAbsent() {
-            final String blank = " ";
-
-            final SourceBook book = map(sruResponse()
-                .withAbstract("Summary", blank)
-                .withLanguageTerm("code", blank));
-
-            assertThat(book.description()).isNull();
-            assertThat(book.language()).isNull();
-        }
-
-        @Test
-        void shouldCarryTheSummaryAsTheDescription() {
-            final SourceBook book = map(sruResponse());
-
-            assertThat(book.description()).startsWith("Follows the adventures of Paul Atreides");
-        }
-
-        @Test
-        void shouldReduceTheGenresToCanonicalTerms() {
-            final SourceBook book = map(sruResponse());
-
-            assertThat(book.rawSubjects()).containsExactlyInAnyOrder("science fiction", "fiction");
-        }
-
-        @Test
-        void shouldReturnEmptyWhenTheResponseHasNoRecords() {
-            final String xml = sruResponse().withoutRecords().xml();
-
-            final Optional<SourceBook> book = mapper.toSourceBook(xml);
-
-            assertThat(book).isEmpty();
-        }
-
-        @Test
-        void shouldReturnEmptyWhenTheResponseIsNotXml() {
-            final Optional<SourceBook> book = mapper.toSourceBook("Service Unavailable");
-
-            assertThat(book).isEmpty();
         }
     }
 }

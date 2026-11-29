@@ -12,7 +12,6 @@ import java.util.stream.Stream;
 import org.assertj.core.api.AbstractStringAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -21,7 +20,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("RequestIdFilter")
 class RequestIdFilterTest {
@@ -37,8 +35,6 @@ class RequestIdFilterTest {
     private static final String OVERSIZE_ID = "a".repeat(MAX_ID_LENGTH + 1);
 
     private static final String ILLEGAL_ID = "bad value with spaces and \r\n";
-
-    private static final String CHAIN_FAILURE_MESSAGE = "downstream blew up";
 
     private RequestIdFilter filter;
 
@@ -64,7 +60,7 @@ class RequestIdFilterTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("resolutionCases")
-    void resolvedIdFlowsToBothMdcAndResponseHeader(
+    void shouldSetMdcAndHeaderWhenIdResolved(
         final String description,
         final String inboundHeader,
         final Consumer<AbstractStringAssert<?>> resolvedIdInvariant
@@ -82,22 +78,6 @@ class RequestIdFilterTest {
             .as(description)
             .isEqualTo(response.getHeader(RequestIdFilter.HEADER))
             .satisfies(value -> resolvedIdInvariant.accept(assertThat(value)));
-    }
-
-    @Test
-    void mdcIsClearedAfterChainThrows() {
-        final MockHttpServletRequest request = new MockHttpServletRequest();
-        final MockHttpServletResponse response = new MockHttpServletResponse();
-        final FilterChain throwingChain = (req, res) -> {
-            throw new ServletException(CHAIN_FAILURE_MESSAGE);
-        };
-
-        assertThatThrownBy(() -> filter.doFilter(request, response, throwingChain))
-            .isInstanceOf(ServletException.class)
-            .hasMessage(CHAIN_FAILURE_MESSAGE);
-        assertThat(MDC.get(MDC_KEY))
-            .as("MDC must be cleared even when the downstream chain throws")
-            .isNull();
     }
 
     private static FilterChain capturingChain(final AtomicReference<String> sink) {

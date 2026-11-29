@@ -26,8 +26,6 @@ final class ItunesSearchJson {
 
     private static final String TRACK_NAME = "trackName";
 
-    private static final String DESCRIPTION = "description";
-
     static final String ARTWORK = "https://is1-ssl.mzstatic.com/image/thumb/a/3000x3000bb.jpg";
 
     static final String THUMBNAIL = "https://is1-ssl.mzstatic.com/image/thumb/a/100x100bb.jpg";
@@ -53,18 +51,8 @@ final class ItunesSearchJson {
         return new ItunesSearchJson();
     }
 
-    ItunesSearchJson withoutResults() {
-        json.put(RESULT_COUNT, 0).putArray(RESULTS);
-        return this;
-    }
-
     ItunesSearchJson withTrackName(final String trackName) {
         ((ObjectNode) entries().get(0)).put(TRACK_NAME, trackName);
-        return this;
-    }
-
-    ItunesSearchJson withDescription(final String description) {
-        ((ObjectNode) entries().get(0)).put(DESCRIPTION, description);
         return this;
     }
 
@@ -83,12 +71,6 @@ final class ItunesSearchJson {
         final ObjectNode entry, final String kind, final String artworkUrl, final String storeUrl
     ) {
         return entry.put(KIND, kind).put(ARTWORK_URL_100, artworkUrl).put(TRACK_VIEW_URL, storeUrl);
-    }
-
-    ItunesSearchJson withResult(final String trackName, final String description) {
-        entries().add(template.deepCopy().put(TRACK_NAME, trackName).put(DESCRIPTION, description));
-        json.put(RESULT_COUNT, entries().size());
-        return this;
     }
 
     @Override

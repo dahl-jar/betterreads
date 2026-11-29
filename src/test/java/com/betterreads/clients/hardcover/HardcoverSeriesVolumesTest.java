@@ -25,6 +25,12 @@ class HardcoverSeriesVolumesTest {
 
     private static final int FANGIRL_BOOKS = 3;
 
+    private static final String COMPANIONS = "The Dark Tower Companions";
+
+    private static final String BEGINNINGS = "Stephen King's The Dark Tower: Beginnings";
+
+    private static final int BEGINNINGS_VOLUME = 3;
+
     private static final int MANGA_BOOKS = 4;
 
     private static final double NOVELLA_POSITION = 2.5;
@@ -49,22 +55,37 @@ class HardcoverSeriesVolumesTest {
             .withFeaturedSeries(FANGIRL, 2, false, FANGIRL_BOOKS)
             .node();
 
-        final List<SeriesEntry> series = seriesOf(node);
-
-        assertThat(series).containsExactly(new SeriesEntry(FANGIRL, 2));
-    }
-
-    @Test
-    void shouldTakeTheFirstFeaturedSeriesWithoutAPick() {
-        final HardcoverBookNode node = bookById().withTitle("Words of Radiance").withoutSeries()
+        final HardcoverBookNode withoutPick = bookById().withTitle("Words of Radiance").withoutSeries()
             .withSeries(COSMERE, COSMERE_VOLUME, false, COSMERE_BOOKS)
             .withSeries(STORMLIGHT, STORMLIGHT_VOLUME, true, STORMLIGHT_BOOKS)
             .withSeries("The Cosmere (Reading Order)", READING_ORDER_VOLUME, true, READING_ORDER_BOOKS)
             .node();
+        final HardcoverBookNode oneBookPick = bookById().withTitle("The Witchwood Crown").withoutSeries()
+            .withSeries(LAST_KING, 1, false, LAST_KING_BOOKS)
+            .withSeries(LETZTE_KOENIG, 1, true, 1)
+            .withFeaturedSeries(LETZTE_KOENIG, 1, true, 1)
+            .node();
 
-        final List<SeriesEntry> series = seriesOf(node);
+        assertThat(seriesOf(node)).containsExactly(new SeriesEntry(FANGIRL, 2));
+        assertThat(seriesOf(withoutPick)).containsExactly(new SeriesEntry(STORMLIGHT, STORMLIGHT_VOLUME));
+        assertThat(seriesOf(oneBookPick)).containsExactly(new SeriesEntry(LAST_KING, 1));
 
-        assertThat(series).containsExactly(new SeriesEntry(STORMLIGHT, STORMLIGHT_VOLUME));
+        final HardcoverBookNode namedAfterBook = bookById().withTitle("Treachery").withoutSeries()
+            .withSeries("The Dark Tower: Treachery", 1, true)
+            .withSeries(COMPANIONS, null, false)
+            .withSeries(BEGINNINGS, BEGINNINGS_VOLUME, false)
+            .node();
+        final HardcoverBookNode loneOneBook = bookById().withoutSeries()
+            .withSeries(LETZTE_KOENIG, 1, true, 1)
+            .node();
+        final HardcoverBookNode unknownCount = bookById().withoutSeries()
+            .withSeries(LAST_KING, 1, false, LAST_KING_BOOKS)
+            .withSeries(LETZTE_KOENIG, 1, true)
+            .node();
+
+        assertThat(seriesOf(namedAfterBook)).containsExactly(new SeriesEntry(BEGINNINGS, BEGINNINGS_VOLUME));
+        assertThat(seriesOf(loneOneBook)).containsExactly(new SeriesEntry(LETZTE_KOENIG, 1));
+        assertThat(seriesOf(unknownCount)).containsExactly(new SeriesEntry(LETZTE_KOENIG, 1));
     }
 
     @Test
@@ -78,18 +99,5 @@ class HardcoverSeriesVolumesTest {
         final List<SeriesEntry> series = seriesOf(node);
 
         assertThat(series).containsExactly(new SeriesEntry(STORMLIGHT, NOVELLA_POSITION));
-    }
-
-    @Test
-    void shouldSkipAPickThatIsAOneBookSeries() {
-        final HardcoverBookNode node = bookById().withTitle("The Witchwood Crown").withoutSeries()
-            .withSeries(LAST_KING, 1, false, LAST_KING_BOOKS)
-            .withSeries(LETZTE_KOENIG, 1, true, 1)
-            .withFeaturedSeries(LETZTE_KOENIG, 1, true, 1)
-            .node();
-
-        final List<SeriesEntry> series = seriesOf(node);
-
-        assertThat(series).containsExactly(new SeriesEntry(LAST_KING, 1));
     }
 }

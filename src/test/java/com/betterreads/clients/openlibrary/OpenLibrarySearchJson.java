@@ -10,6 +10,12 @@ final class OpenLibrarySearchJson {
 
     static final String HOBBIT_TITLE = "The Hobbit";
 
+    static final String HOBBIT_SUBTITLE = "There and Back Again";
+
+    static final String HOBBIT_AUTHOR = "Tolkien";
+
+    static final String HOBBIT_LANGUAGE = "eng";
+
     static final int HOBBIT_FIRST_PUBLISHED = 1937;
 
     static final int HOBBIT_COVER_ID = 14_627_509;
@@ -24,10 +30,12 @@ final class OpenLibrarySearchJson {
         {\
           "numFound": 1,\
           "docs": [\
-            {"key": "/works/%s", "title": "%s", "first_publish_year": %d, "cover_i": %d}\
+            {"key": "/works/%s", "title": "%s", "subtitle": "%s", "author_name": ["%s"],\
+             "first_publish_year": %d, "cover_i": %d, "language": ["%s"]}\
           ]\
         }\
-        """.formatted(HOBBIT_WORK_KEY, HOBBIT_TITLE, HOBBIT_FIRST_PUBLISHED, HOBBIT_COVER_ID));
+        """.formatted(HOBBIT_WORK_KEY, HOBBIT_TITLE, HOBBIT_SUBTITLE, HOBBIT_AUTHOR, HOBBIT_FIRST_PUBLISHED,
+            HOBBIT_COVER_ID, HOBBIT_LANGUAGE));
 
     private final ObjectNode template = ((ObjectNode) hits().get(0)).deepCopy();
 
@@ -52,17 +60,6 @@ final class OpenLibrarySearchJson {
     OpenLibrarySearchJson withHit(final String workKey, final String title, final int firstPublishYear) {
         withHit(workKey, title);
         ((ObjectNode) hits().get(hits().size() - 1)).put("first_publish_year", firstPublishYear);
-        return this;
-    }
-
-    OpenLibrarySearchJson withUntitledHit(final String workKey) {
-        withHit(workKey, "");
-        ((ObjectNode) hits().get(hits().size() - 1)).remove(TITLE);
-        return this;
-    }
-
-    OpenLibrarySearchJson withoutDocs() {
-        json.remove(DOCS);
         return this;
     }
 

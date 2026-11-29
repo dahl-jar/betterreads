@@ -19,16 +19,13 @@ class MetadataCheckSchedulerTest {
     }
 
     @Test
-    void shouldRunWhenEnabled() {
-        scheduler(true).scheduledCheck();
-
-        verify(service).checkDueBooks();
-    }
-
-    @Test
     void shouldSkipWhenDisabled() {
         scheduler(false).scheduledCheck();
 
         verify(service, never()).checkDueBooks();
+
+        scheduler(true).scheduledCheck();
+
+        verify(service).checkDueBooks();
     }
 }

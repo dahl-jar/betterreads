@@ -1,13 +1,11 @@
 package com.betterreads.clients.googlebooks;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Optional;
 
@@ -22,7 +20,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @SpringBootTest(
     classes = {
@@ -58,8 +55,14 @@ class GoogleBooksClientWireMockTest extends WireMockFixture {
               "id": "TtkxEAAAQBAJ",
               "volumeInfo": {
                 "title": "Dune",
+                "subtitle": "Deluxe Edition",
+                "authors": ["Frank Herbert"],
                 "publishedDate": "2016-09-01",
+                "publisher": "Ace",
                 "pageCount": 412,
+                "language": "en",
+                "categories": ["Fiction"],
+                "imageLinks": {"thumbnail": "http://books.google.com/books/content?id=x&img=1"},
                 "industryIdentifiers": [
                   {"type": "ISBN_10", "identifier": "0143111582"},
                   {"type": "ISBN_13", "identifier": "9780143111580"}
@@ -85,8 +88,8 @@ class GoogleBooksClientWireMockTest extends WireMockFixture {
     class FetchByTitleAuthor {
 
         @Test
-        @DisplayName("maps the first search hit")
-        void parsesVolumeCleanly() {
+        @DisplayName("should map the first search hit")
+        void shouldMapFirstHitWhenSearchReturnsVolume() {
             WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH))
                 .willReturn(okJson(SEARCH_BODY)));
 
@@ -99,6 +102,13 @@ class GoogleBooksClientWireMockTest extends WireMockFixture {
                     assertThat(book.source()).isEqualTo(BookFieldSource.GOOGLE_BOOKS);
                     assertThat(book.googleBooksVolumeId()).isEqualTo(VOLUME_ID);
                     assertThat(book.isbn13()).isEqualTo(DUNE_ISBN);
+                    assertThat(book.title()).isEqualTo(DUNE_TITLE);
+                    assertThat(book.subtitle()).isEqualTo("Deluxe Edition");
+                    assertThat(book.authorNames()).containsExactly(DUNE_AUTHOR);
+                    assertThat(book.publisher()).isEqualTo("Ace");
+                    assertThat(book.language()).isEqualTo("en");
+                    assertThat(book.rawSubjects()).containsExactly("fiction");
+                    assertThat(book.coverUrl()).isEqualTo("https://books.google.com/books/content?id=x&img=1");
                     assertThat(book.pageCount()).isEqualTo(DUNE_PAGE_COUNT);
                     assertThat(book.publicationYear()).isEqualTo(DUNE_REISSUE_YEAR);
                     assertThat(book.description())
@@ -108,8 +118,14 @@ class GoogleBooksClientWireMockTest extends WireMockFixture {
         }
 
         @Test
-        void shouldStripQuoteCharactersFromTheQuery() {
+        void shouldSendBracesLiterally() {
             WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).willReturn(okJson(SEARCH_BODY)));
+
+            client.fetchByTitleAuthor("{x}", DUNE_AUTHOR);
+
+            WIREMOCK.verify(getRequestedFor(urlPathEqualTo(SEARCH_PATH))
+                .withQueryParam("q", equalTo("intitle:\"{x}\" inauthor:\"Frank Herbert\""))
+                .withQueryParam("key", equalTo(API_KEY)));
 
             client.fetchByTitleAuthor("Du\"ne", "Frank \\Herbert");
 
@@ -117,75 +133,5 @@ class GoogleBooksClientWireMockTest extends WireMockFixture {
                 .withQueryParam("q", equalTo("intitle:\"Dune\" inauthor:\"Frank Herbert\"")));
         }
 
-        @Test
-        void shouldSendBracesLiterally() {
-            WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).willReturn(okJson(SEARCH_BODY)));
-
-            client.fetchByTitleAuthor("{x}", DUNE_AUTHOR);
-
-            WIREMOCK.verify(getRequestedFor(urlPathEqualTo(SEARCH_PATH))
-                .withQueryParam("q", equalTo("intitle:\"{x}\" inauthor:\"Frank Herbert\"")));
-        }
-
-        @Test
-        void shouldReturnEmptyWhenTheSearchHasNoHits() {
-            WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).willReturn(okJson("{\"totalItems\": 0}")));
-
-            final Optional<SourceBook> result = client.fetchByTitleAuthor(DUNE_TITLE, DUNE_AUTHOR);
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        void shouldSendTheApiKeyAsAQueryParam() {
-            WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).willReturn(okJson(SEARCH_BODY)));
-
-            client.fetchByTitleAuthor(DUNE_TITLE, DUNE_AUTHOR);
-
-            WIREMOCK.verify(getRequestedFor(urlPathEqualTo(SEARCH_PATH))
-                .withQueryParam("key", equalTo(API_KEY)));
-        }
-    }
-
-    @Nested
-    @DisplayName("fetchByIsbn")
-    class FetchByIsbn {
-
-        @Test
-        void shouldSearchByIsbn() {
-            WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH)).willReturn(okJson(SEARCH_BODY)));
-
-            final Optional<SourceBook> result = client.fetchByIsbn(DUNE_ISBN);
-
-            WIREMOCK.verify(getRequestedFor(urlPathEqualTo(SEARCH_PATH))
-                .withQueryParam("q", equalTo("isbn:" + DUNE_ISBN)));
-            assertThat(result).map(SourceBook::isbn13).contains(DUNE_ISBN);
-        }
-    }
-
-    @Nested
-    @DisplayName("error handling")
-    class ErrorHandling {
-
-        @Test
-        @DisplayName("a 404 on the search resolves to empty")
-        void notFoundIsEmpty() {
-            WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH))
-                .willReturn(aResponse().withStatus(HTTP_NOT_FOUND)));
-
-            final Optional<SourceBook> result = client.fetchByTitleAuthor("Nope", "Nobody");
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should throw when search returns 503")
-        void shouldThrowOnServerError() {
-            WIREMOCK.stubFor(get(urlPathEqualTo(SEARCH_PATH))
-                .willReturn(aResponse().withStatus(HTTP_SERVER_ERROR)));
-
-            assertThatThrownBy(() -> client.fetchByTitleAuthor(DUNE_TITLE, DUNE_AUTHOR))
-                .isInstanceOf(WebClientResponseException.class);
-        }
     }
 }

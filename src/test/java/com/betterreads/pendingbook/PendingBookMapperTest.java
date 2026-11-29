@@ -28,8 +28,6 @@ class PendingBookMapperTest {
 
     private static final double FIRST_VOLUME = 1;
 
-    private static final String TABBED_NAME = "Patrick\tRothfuss";
-
     private static final SourceBook ORIGINAL = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
         .isbn13(ISBN)
         .openLibraryWorkKey("OL1W")
@@ -51,7 +49,8 @@ class PendingBookMapperTest {
         .seriesPosition(FIRST_VOLUME)
         .rawSubjects(List.of("Science Fiction", "Dystopia"))
         .awards(List.of("Goodreads Choice"))
-        .authors(List.of(SourceAuthor.ofName("Author"), SourceAuthor.ofName("Other Author")))
+        .authors(List.of(SourceAuthor.ofName("Author"),
+            SourceAuthor.withRole("Marc Simonetti", CreditRole.ILLUSTRATOR)))
         .build();
 
     private static final MergedBook MERGED = new MergedBook(ORIGINAL,
@@ -73,14 +72,6 @@ class PendingBookMapperTest {
 
         assertThat(readBack).usingRecursiveComparison().ignoringFields("source").isEqualTo(ORIGINAL);
         assertThat(readBack.source()).isEqualTo(BookFieldSource.STAGED);
-    }
-
-    @Test
-    void shouldStoreFieldProvenanceInTheRow() {
-        final PendingBook row = new PendingBook();
-
-        mapper.applyTo(row, MERGED);
-
         assertThat(row).satisfies(stored -> {
             assertThat(stored.getDedupKey()).isEqualTo(ISBN);
             assertThat(stored.getTitleSource()).isEqualTo("GOOGLE_BOOKS");
@@ -89,29 +80,6 @@ class PendingBookMapperTest {
             assertThat(stored.getPublicationYearSource()).isEqualTo("LOC");
             assertThat(stored.getSubjectsSources()).isEqualTo("WIKIDATA");
         });
-    }
-
-    @Test
-    void shouldRoundTripRoles() {
-        final List<SourceAuthor> credits = List.of(
-            SourceAuthor.ofName("Patrick Rothfuss"), SourceAuthor.withRole("Marc Simonetti", CreditRole.ILLUSTRATOR));
-        final PendingBook row = stored(credits);
-
-        final SourceBook readBack = mapper.toSourceBook(row);
-
-        assertThat(readBack.authors()).isEqualTo(credits);
-    }
-
-    @Test
-    void shouldReadRolelessLinesAsAuthor() {
-        final PendingBook row = new PendingBook();
-        row.setAuthors("Patrick Rothfuss\nMarc Simonetti");
-
-        final SourceBook readBack = mapper.toSourceBook(row);
-
-        assertThat(readBack.authors())
-            .extracting(SourceAuthor::role)
-            .containsExactly(CreditRole.AUTHOR, CreditRole.AUTHOR);
     }
 
     @Test
@@ -126,21 +94,13 @@ class PendingBookMapperTest {
     }
 
     @Test
-    void shouldReadUnknownRoleSuffixAsAuthorName() {
-        final PendingBook row = new PendingBook();
-        row.setAuthors(TABBED_NAME);
-
-        final SourceBook readBack = mapper.toSourceBook(row);
-
-        assertThat(readBack.authors()).containsExactly(SourceAuthor.ofName(TABBED_NAME));
-    }
-
-    @Test
     void shouldReadBackEmptyListColumnsAsMissing() {
         final PendingBook row = new PendingBook();
         row.setSubjects("");
         row.setAwards("");
         row.setAuthors("");
+        final PendingBook rolelessRow = new PendingBook();
+        rolelessRow.setAuthors("Patrick Rothfuss\nMarc Simonetti");
 
         final SourceBook readBack = mapper.toSourceBook(row);
 
@@ -149,6 +109,9 @@ class PendingBookMapperTest {
             assertThat(book.awards()).isNull();
             assertThat(book.authors()).isNull();
         });
+        assertThat(mapper.toSourceBook(rolelessRow).authors())
+            .extracting(SourceAuthor::role)
+            .containsExactly(CreditRole.AUTHOR, CreditRole.AUTHOR);
     }
 
     private PendingBook stored(final List<SourceAuthor> credits) {

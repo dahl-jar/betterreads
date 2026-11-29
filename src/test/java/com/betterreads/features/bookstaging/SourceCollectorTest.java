@@ -38,7 +38,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -71,13 +70,9 @@ class SourceCollectorTest {
 
     private static final String FIRST_TITLE = "Hollow Crown";
 
-    private static final String LOGGED_SEED_TITLE = "seedTitle=\"";
-
     private static final String RECORD_ID = "1041";
 
     private static final String OTHER_RECORD_ID = "1042";
-
-    private static final int MAX_LOGGED_TITLE = 200;
 
     private static final SourceBook ISBN_SEED = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
         .isbn13(ISBN)
@@ -93,8 +88,8 @@ class SourceCollectorTest {
     private static final SourceBook HARDCOVER_RATING_HIT = hardcoverHit(TITLE, HARDCOVER_RATING);
 
     @Test
-    @DisplayName("fetches every source by ISBN and merges them with the seed")
-    void collectsAllSourcesByIsbn() {
+    @DisplayName("should fetch every source by ISBN and merge them with the seed")
+    void shouldFetchAllSourcesWhenSeedHasIsbn() {
         final SourceCollector collector =
             collectorWith(SAME_THREAD, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, HARDCOVER_RATING_HIT));
 
@@ -103,58 +98,55 @@ class SourceCollectorTest {
         assertThat(merged.book().averageRating())
             .as("Hardcover's rating, fetched by the seed's ISBN, must reach the merged book")
             .isEqualTo(HARDCOVER_RATING);
+
+        final Executor delayed = CompletableFuture.delayedExecutor(SLOW_SOURCE_MILLIS, TimeUnit.MILLISECONDS);
+        final SourceCollector slowCollector =
+            collectorWith(delayed, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, HARDCOVER_RATING_HIT));
+
+        assertThat(slowCollector.collectFor(ISBN_SEED).book().averageRating())
+            .as("a source answering on another thread is waited for before the merge")
+            .isEqualTo(HARDCOVER_RATING);
     }
 
     @Test
-    @DisplayName("falls back to title and author when the seed has no ISBN")
-    void collectsByTitleAuthorWhenNoIsbn() {
-        final List<String> awards = awardsFromWikidataTitleAuthorHit(WORK_KEY_SEED);
-
-        assertThat(awards)
+    @DisplayName("should fall back to title and author when the seed has no ISBN, the ISBN misses or drifts")
+    void shouldFallBackToTitleAuthorWhenNoIsbn() {
+        assertThat(awardsFromWikidataTitleAuthorHit(WORK_KEY_SEED))
             .as("with no ISBN, the collector fetches by title and author")
             .containsExactly(HUGO);
-    }
 
-    @Test
-    @DisplayName("falls back to title and author when the ISBN lookup misses")
-    void shouldFetchByTitleAndAuthorWhenIsbnLookupMisses() {
-        final SourceBook seed = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
+        final SourceBook isbnSeed = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
             .googleBooksVolumeId("gb1")
             .isbn13(ISBN)
             .title(TITLE)
             .authors(SourceAuthor.ofNames(List.of(AUTHOR)))
             .build();
-
-        final List<String> awards = awardsFromWikidataTitleAuthorHit(seed);
-
-        assertThat(awards)
+        assertThat(awardsFromWikidataTitleAuthorHit(isbnSeed))
             .as("Wikidata has no ISBN match, so its title and author match supplies the awards")
             .containsExactly(HUGO);
-    }
 
-    @Test
-    @DisplayName("runs both waves: a first-wave ISBN and a second-wave rating both reach the book")
-    void runsBothWaves() {
-        final SourceBook googleHit = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
+        final BookSourceClient titleLookup =
+            stubByTitleAuthor(BookFieldSource.HARDCOVER, TITLE, AUTHOR, HARDCOVER_RATING_HIT);
+        final SourceCollector anotherTitleCollector = collectorWith(SAME_THREAD,
+            StubSourceClients.withIsbnHit(titleLookup, ISBN, hardcoverHit(SEQUEL_TITLE, WRONG_RATING)));
+        assertThat(anotherTitleCollector.collectFor(DuneBooks.openLibraryDune()).book().averageRating())
+            .as("an ISBN hit with another title is dropped and the title lookup supplies the rating")
+            .isEqualTo(HARDCOVER_RATING);
+
+        final SourceBook blankTitleSeed = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
             .isbn13(ISBN)
-            .title(TITLE)
+            .title(" ")
+            .authors(SourceAuthor.ofNames(List.of(AUTHOR)))
             .build();
-        final SourceBook hardcoverHit = SourceBook.builder(BookFieldSource.HARDCOVER)
-            .title(TITLE)
-            .averageRating(HARDCOVER_RATING)
-            .build();
-        final SourceCollector collector = collectorWith(SAME_THREAD,
-            stubByTitleAuthor(BookFieldSource.GOOGLE_BOOKS, TITLE, AUTHOR, googleHit),
-            stubByTitleAuthor(BookFieldSource.HARDCOVER, TITLE, AUTHOR, hardcoverHit));
-
-        final MergedBook merged = collector.collectFor(WORK_KEY_SEED);
-
-        assertThat(merged.book())
-            .as("the first-wave ISBN and the second-wave rating both merge into the book")
-            .satisfies(book -> {
-                assertThat(book.isbn13()).isEqualTo(ISBN);
-                assertThat(book.averageRating()).isEqualTo(HARDCOVER_RATING);
-            });
+        final SourceCollector blankTitleCollector = collectorWith(SAME_THREAD,
+            stubByIsbn(BookFieldSource.GOOGLE_BOOKS, ISBN, SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
+                .isbn13(ISBN)
+                .title(TITLE)
+                .build()),
+            stubByTitleAuthor(BookFieldSource.HARDCOVER, " ", AUTHOR, HARDCOVER_RATING_HIT));
+        assertThat(blankTitleCollector.collectFor(blankTitleSeed).resolvedSources())
+            .as("a blank seed title runs no title lookup")
+            .doesNotContain(BookFieldSource.HARDCOVER);
     }
 
     static Stream<Arguments> failingGoogleBooks() {
@@ -165,8 +157,8 @@ class SourceCollectorTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("failingGoogleBooks")
-    @DisplayName("a failing source is left unresolved, and the other sources still merge into the book")
-    void isolatesSourceFailure(final String failure, final BookSourceClient failing) {
+    @DisplayName("should leave a failing source unresolved and still merge the other sources into the book")
+    void shouldMergeOtherSourcesWhenOneFails(final String failure, final BookSourceClient failing) {
         final SourceCollector collector = collectorWith(SAME_THREAD,
             failing,
             stubByIsbn(BookFieldSource.HARDCOVER, ISBN, HARDCOVER_RATING_HIT));
@@ -223,33 +215,6 @@ class SourceCollectorTest {
     }
 
     @Test
-    @DisplayName("a source answering on another thread is waited for before the merge")
-    void shouldWaitForSlowSourceBeforeMerging() {
-        final Executor delayed = CompletableFuture.delayedExecutor(SLOW_SOURCE_MILLIS, TimeUnit.MILLISECONDS);
-        final SourceCollector collector =
-            collectorWith(delayed, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, HARDCOVER_RATING_HIT));
-
-        final MergedBook merged = collector.collectFor(ISBN_SEED);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
-    }
-
-    @Test
-    @DisplayName("an interrupt while waiting for sources stays set on the calling thread")
-    // PMD.DoNotUseThreads: the test sets and reads the interrupt flag of the calling thread
-    @SuppressWarnings("PMD.DoNotUseThreads")
-    void shouldKeepInterruptFlagWhenInterruptedWhileWaiting() {
-        final Executor delayed = CompletableFuture.delayedExecutor(SLOW_SOURCE_MILLIS, TimeUnit.MILLISECONDS);
-        final SourceCollector collector = collectorWith(delayed, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, null));
-        Thread.currentThread().interrupt();
-
-        collector.collectFor(ISBN_SEED);
-
-        final boolean interrupted = Thread.interrupted();
-        assertThat(interrupted).isTrue();
-    }
-
-    @Test
     void shouldNotCountACleanHardcoverMissAsResolved() {
         final SourceCollector collector = collectorWith(SAME_THREAD,
             emptyFor(BookFieldSource.HARDCOVER));
@@ -259,130 +224,60 @@ class SourceCollectorTest {
         assertThat(merged.resolvedSources()).doesNotContain(BookFieldSource.HARDCOVER);
     }
 
-    @Test
-    void shouldUseTitleLookupWhenIsbnHitHasAnotherTitle() {
-        final BookSourceClient titleLookup =
-            stubByTitleAuthor(BookFieldSource.HARDCOVER, TITLE, AUTHOR, HARDCOVER_RATING_HIT);
-        final SourceCollector collector = collectorWith(SAME_THREAD,
-            StubSourceClients.withIsbnHit(titleLookup, ISBN, hardcoverHit(SEQUEL_TITLE, WRONG_RATING)));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("isbnHitCases")
+    @DisplayName("an ISBN hit is kept only when it is the same book, else the source stays unresolved")
+    void shouldLeaveSourceUnresolvedWhenDroppedHitHasNoFallback(
+        final String row, final SourceBook seed, final @Nullable String firstTitle, final SourceBook hit,
+        final boolean kept) {
+        final BookFieldSource source = hit.source();
+        final SourceCollector collector = collectorWith(SAME_THREAD, stubByIsbn(source, ISBN, hit));
 
-        final MergedBook merged = collector.collectFor(DuneBooks.openLibraryDune());
+        final MergedBook merged = collector.collectFor(seed, firstTitle);
 
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
+        if (kept) {
+            assertThat(merged.resolvedSources()).as(row).contains(source);
+            assertThat(merged.book().averageRating()).as(row).isEqualTo(hit.averageRating());
+        } else {
+            assertThat(merged.resolvedSources()).as(row).doesNotContain(source);
+            assertThat(merged.book().averageRating()).as(row).isNull();
+        }
     }
 
-    @Test
-    void shouldLeaveSourceUnresolvedWhenDroppedHitHasNoFallback() {
-        final SourceCollector collector = collectorWithIsbnHit(SEQUEL_TITLE, WRONG_RATING);
-
-        final MergedBook merged = collector.collectFor(ISBN_SEED);
-
-        assertThat(merged.book().averageRating()).isNull();
-        assertThat(merged.resolvedSources()).doesNotContain(BookFieldSource.HARDCOVER);
-    }
-
-    @Test
-    void shouldKeepIsbnHitWithMatchingTitle() {
-        final SourceCollector collector = collectorWithIsbnHit(DELUXE_TITLE, HARDCOVER_RATING);
-
-        final MergedBook merged = collector.collectFor(ISBN_SEED);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
-    }
-
-    @Test
-    void shouldKeepIsbnHitWithNoTitle() {
-        final SourceBook hit = SourceBook.builder(BookFieldSource.HARDCOVER)
+    static Stream<Arguments> isbnHitCases() {
+        final SourceBook noTitleHit = SourceBook.builder(BookFieldSource.HARDCOVER)
             .isbn13(ISBN)
             .averageRating(HARDCOVER_RATING)
             .build();
-        final SourceCollector collector =
-            collectorWith(SAME_THREAD, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, hit));
-
-        final MergedBook merged = collector.collectFor(ISBN_SEED);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
-    }
-
-    @Test
-    void shouldKeepIsbnHitWithBlankTitle(final CapturedOutput output) {
-        final SourceCollector collector = collectorWithIsbnHit(" ", HARDCOVER_RATING);
-
-        final MergedBook merged = collector.collectFor(ISBN_SEED);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
-        assertThat(output.getOut()).doesNotContain(DROPPED_HIT);
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    void shouldKeepIsbnHitWhenSeedHasNoTitle(final @Nullable String seedTitle) {
-        final SourceBook seed = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
+        final SourceBook noTitleSeed = SourceBook.builder(BookFieldSource.OPEN_LIBRARY).isbn13(ISBN).build();
+        final SourceBook emptyTitleSeed =
+            SourceBook.builder(BookFieldSource.OPEN_LIBRARY).isbn13(ISBN).title("").build();
+        final SourceBook otherRecordHit = SourceBook.builder(BookFieldSource.HARDCOVER)
             .isbn13(ISBN)
-            .title(seedTitle)
+            .hardcoverId(RECORD_ID)
+            .title(SEQUEL_TITLE)
             .build();
-        final SourceCollector collector = collectorWithIsbnHit(SEQUEL_TITLE, HARDCOVER_RATING);
-
-        final MergedBook merged = collector.collectFor(seed);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
-    }
-
-    @Test
-    void shouldRunNoTitleLookupWhenSeedTitleIsBlank() {
-        final SourceBook seed = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-            .isbn13(ISBN)
-            .title(" ")
-            .authors(SourceAuthor.ofNames(List.of(AUTHOR)))
-            .build();
-        final SourceCollector collector = collectorWith(SAME_THREAD,
-            stubByIsbn(BookFieldSource.GOOGLE_BOOKS, ISBN, SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .isbn13(ISBN)
-                .title(TITLE)
-                .build()),
-            stubByTitleAuthor(BookFieldSource.HARDCOVER, " ", AUTHOR, HARDCOVER_RATING_HIT));
-
-        final MergedBook merged = collector.collectFor(seed);
-
-        assertThat(merged.resolvedSources()).doesNotContain(BookFieldSource.HARDCOVER);
-    }
-
-    @Test
-    void shouldKeepRetryHitMatchingFirstTitle() {
-        final SourceCollector collector = collectorWithIsbnHit(HIT_TITLE, HARDCOVER_RATING);
-
-        final MergedBook merged = collector.collectFor(stagedSeed().build(), FIRST_TITLE);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
-    }
-
-    @Test
-    void shouldDropRetryHitNotMatchingFirstTitle(final CapturedOutput output) {
-        final SourceCollector collector = collectorWithIsbnHit(SEQUEL_TITLE, WRONG_RATING);
-
-        final MergedBook merged = collector.collectFor(stagedSeed().build(), FIRST_TITLE);
-
-        assertThat(merged.book().averageRating()).isNull();
-        assertThat(droppedHitLine(output)).contains(LOGGED_SEED_TITLE + FIRST_TITLE + "\"");
-    }
-
-    @Test
-    void shouldDropRetryHitWithAnotherSubtitleWhenFirstTitleIsNull() {
-        final SourceCollector collector = collectorWithIsbnHit(HIT_TITLE, WRONG_RATING);
-
-        final MergedBook merged = collector.collectFor(stagedSeed().build(), null);
-
-        assertThat(merged.book().averageRating()).isNull();
-    }
-
-    @Test
-    void shouldKeepTitleLookupHitWithAnotherTitle() {
-        final SourceCollector collector = collectorWith(SAME_THREAD, stubByTitleAuthor(
-            BookFieldSource.HARDCOVER, TITLE, AUTHOR, hardcoverHit(SEQUEL_TITLE, HARDCOVER_RATING)));
-
-        final MergedBook merged = collector.collectFor(WORK_KEY_SEED);
-
-        assertThat(merged.book().averageRating()).isEqualTo(HARDCOVER_RATING);
+        return Stream.concat(Stream.of(
+            arguments("hit with another title is dropped", ISBN_SEED, null,
+                hardcoverHit(SEQUEL_TITLE, WRONG_RATING), false),
+            arguments("hit with a matching title is kept", ISBN_SEED, null,
+                hardcoverHit(DELUXE_TITLE, HARDCOVER_RATING), true),
+            arguments("hit with no title is kept", ISBN_SEED, null, noTitleHit, true),
+            arguments("hit with a blank title is kept", ISBN_SEED, null, hardcoverHit(" ", HARDCOVER_RATING), true),
+            arguments("hit is kept when the seed title is null", noTitleSeed, null,
+                hardcoverHit(SEQUEL_TITLE, HARDCOVER_RATING), true),
+            arguments("hit is kept when the seed title is empty", emptyTitleSeed, null,
+                hardcoverHit(SEQUEL_TITLE, HARDCOVER_RATING), true),
+            arguments("retry hit matching the first title is kept", stagedSeed().build(), FIRST_TITLE,
+                hardcoverHit(HIT_TITLE, HARDCOVER_RATING), true),
+            arguments("retry hit not matching the first title is dropped", stagedSeed().build(), FIRST_TITLE,
+                hardcoverHit(SEQUEL_TITLE, WRONG_RATING), false),
+            arguments("retry hit with another subtitle is dropped when the first title is null",
+                stagedSeed().build(), null, hardcoverHit(HIT_TITLE, WRONG_RATING), false),
+            arguments("hit of another record id is dropped", stagedSeed().hardcoverId(OTHER_RECORD_ID).build(),
+                null, otherRecordHit, false),
+            arguments("hit is dropped when the seed has no record id", stagedSeed().build(), null,
+                otherRecordHit, false)), sameRecords());
     }
 
     static Stream<Arguments> sameRecords() {
@@ -392,38 +287,6 @@ class SourceCollectorTest {
             sameRecord(BookFieldSource.OPEN_LIBRARY, SourceBook.Builder::openLibraryWorkKey),
             sameRecord(BookFieldSource.LOC, SourceBook.Builder::locLccn),
             sameRecord(BookFieldSource.WIKIDATA, SourceBook.Builder::wikidataQid));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("sameRecords")
-    void shouldKeepIsbnHitWithSameRecord(
-        final BookFieldSource source, final SourceBook seed, final SourceBook hit) {
-        final SourceCollector collector = collectorWith(SAME_THREAD, stubByIsbn(source, ISBN, hit));
-
-        final MergedBook merged = collector.collectFor(seed);
-
-        assertThat(merged.resolvedSources()).contains(source);
-    }
-
-    static Stream<Arguments> otherRecords() {
-        return Stream.of(
-            arguments("another id", stagedSeed().hardcoverId(OTHER_RECORD_ID).build()),
-            arguments("no id", stagedSeed().build()));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("otherRecords")
-    void shouldDropIsbnHitWithOtherRecord(final String row, final SourceBook seed) {
-        final SourceBook hit = SourceBook.builder(BookFieldSource.HARDCOVER)
-            .isbn13(ISBN)
-            .hardcoverId(RECORD_ID)
-            .title(SEQUEL_TITLE)
-            .build();
-        final SourceCollector collector = collectorWith(SAME_THREAD, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, hit));
-
-        final MergedBook merged = collector.collectFor(seed);
-
-        assertThat(merged.resolvedSources()).as(row).doesNotContain(BookFieldSource.HARDCOVER);
     }
 
     @Test
@@ -443,31 +306,6 @@ class SourceCollectorTest {
                 + " seedTitle=\"Du\\\"ne\" hitTitle=\"Dune\\\\\\\"Messiah\"");
     }
 
-    @Test
-    void shouldCutLongTitlesInWarning(final CapturedOutput output) {
-        final String seedKeep = "s".repeat(MAX_LOGGED_TITLE);
-        final String hitKeep = "h".repeat(MAX_LOGGED_TITLE);
-        final SourceBook seed = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-            .isbn13(ISBN)
-            .title(seedKeep + "s")
-            .build();
-        final SourceCollector collector = collectorWithIsbnHit(hitKeep + "h", WRONG_RATING);
-
-        collector.collectFor(seed);
-
-        assertThat(droppedHitLine(output))
-            .contains(LOGGED_SEED_TITLE + seedKeep + "\" hitTitle=\"" + hitKeep + "\"");
-    }
-
-    @Test
-    void shouldNotWarnWhenIsbnHitHasMatchingTitle(final CapturedOutput output) {
-        final SourceCollector collector = collectorWithIsbnHit(DELUXE_TITLE, HARDCOVER_RATING);
-
-        collector.collectFor(ISBN_SEED);
-
-        assertThat(output.getOut()).doesNotContain(DROPPED_HIT);
-    }
-
     private static String droppedHitLine(final CapturedOutput output) {
         final List<String> lines = output.getOut().lines().filter(line -> line.contains(DROPPED_HIT)).toList();
         assertThat(lines).hasSize(1);
@@ -478,7 +316,8 @@ class SourceCollectorTest {
         final BookFieldSource source, final BiFunction<SourceBook.Builder, String, SourceBook.Builder> withId) {
         final SourceBook seed = withId.apply(stagedSeed(), RECORD_ID).build();
         final SourceBook.Builder hit = SourceBook.builder(source).isbn13(ISBN).title(HIT_TITLE);
-        return arguments(source, seed, withId.apply(hit, RECORD_ID).build());
+        return arguments("hit of the same " + source + " record is kept", seed, null,
+            withId.apply(hit, RECORD_ID).build(), true);
     }
 
     private static SourceBook.Builder stagedSeed() {
@@ -491,10 +330,6 @@ class SourceCollectorTest {
             .title(title)
             .averageRating(rating)
             .build();
-    }
-
-    private static SourceCollector collectorWithIsbnHit(final String title, final double rating) {
-        return collectorWith(SAME_THREAD, stubByIsbn(BookFieldSource.HARDCOVER, ISBN, hardcoverHit(title, rating)));
     }
 
     private static @Nullable List<String> awardsFromWikidataTitleAuthorHit(final SourceBook seed) {

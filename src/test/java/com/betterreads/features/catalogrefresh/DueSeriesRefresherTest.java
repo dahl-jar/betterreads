@@ -1,5 +1,6 @@
 package com.betterreads.features.catalogrefresh;
 
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,8 +14,10 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import com.betterreads.bookdiscovery.SeriesRefresh;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
@@ -29,6 +32,8 @@ class DueSeriesRefresherTest {
     private static final String MISTBORN = "Mistborn";
 
     private static final int HTTP_BAD_GATEWAY = 502;
+
+    private static final String CONNECTION_LOST = "connection lost";
 
     private static final int HALF_THE_LIMIT = CatalogRefreshSamples.MAX_BOOKS / 2;
 
@@ -51,26 +56,22 @@ class DueSeriesRefresherTest {
         verify(seriesRefresh, never()).refresh(MISTBORN);
     }
 
-    @Test
-    void shouldMarkAResolvedSeriesRefreshed() {
-        when(refreshTimes.findSeriesDueForRefresh()).thenReturn(List.of(WHEEL_OF_TIME));
-
-        refresher.refresh();
-
-        verify(refreshTimes).markRefreshed(eq(WHEEL_OF_TIME), any(OffsetDateTime.class));
-    }
-
-    static Stream<RuntimeException> discoveryFailures() {
+    static Stream<Arguments> discoveryOutcomes() {
         return Stream.of(
-            WebClientResponseException.create(HTTP_BAD_GATEWAY, "Bad Gateway", HttpHeaders.EMPTY, new byte[0], null),
-            new DataAccessResourceFailureException("connection lost"));
+            arguments("resolved", null),
+            arguments("bad gateway", WebClientResponseException.create(
+                HTTP_BAD_GATEWAY, "Bad Gateway", HttpHeaders.EMPTY, new byte[0], null)),
+            arguments(CONNECTION_LOST, new DataAccessResourceFailureException(CONNECTION_LOST)));
     }
 
-    @ParameterizedTest
-    @MethodSource("discoveryFailures")
-    void shouldMarkASeriesRefreshedAfterAFailedDiscovery(final RuntimeException failure) {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("discoveryOutcomes")
+    void shouldMarkASeriesRefreshedAfterAFailedDiscovery(
+        final String outcome, final @Nullable RuntimeException failure) {
         when(refreshTimes.findSeriesDueForRefresh()).thenReturn(List.of(WHEEL_OF_TIME, STORMLIGHT));
-        when(seriesRefresh.refresh(WHEEL_OF_TIME)).thenThrow(failure);
+        if (failure != null) {
+            when(seriesRefresh.refresh(WHEEL_OF_TIME)).thenThrow(failure);
+        }
 
         refresher.refresh();
 

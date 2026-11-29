@@ -30,11 +30,6 @@ public final class SeriesSearchJson {
         return this;
     }
 
-    public SeriesSearchJson withId(final String id) {
-        pickedHit().put("id", id);
-        return this;
-    }
-
     public SeriesSearchJson withPrimaryBooksCount(final int count) {
         pickedHit().put(PRIMARY_BOOKS_COUNT, count);
         return this;
@@ -42,11 +37,6 @@ public final class SeriesSearchJson {
 
     public SeriesSearchJson withoutPrimaryBooksCount() {
         pickedHit().remove(PRIMARY_BOOKS_COUNT);
-        return this;
-    }
-
-    public SeriesSearchJson withoutName() {
-        pickedHit().remove(NAME);
         return this;
     }
 

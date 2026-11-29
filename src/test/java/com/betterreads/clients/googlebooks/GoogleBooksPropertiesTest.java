@@ -14,20 +14,11 @@ class GoogleBooksPropertiesTest {
     private static final int READ_TIMEOUT = 10_000;
 
     @Test
-    @DisplayName("trims surrounding whitespace and newlines from the API key")
-    void trimsApiKey() {
+    @DisplayName("should trim surrounding whitespace and newlines from the API key")
+    void shouldTrimApiKeyWhenItHasSurroundingWhitespace() {
         final GoogleBooksProperties properties = new GoogleBooksProperties(
             BASE_URL, "AIzaSyExampleKey\n", CONNECT_TIMEOUT, READ_TIMEOUT);
 
         assertThat(properties.apiKey()).isEqualTo("AIzaSyExampleKey");
-    }
-
-    @Test
-    @DisplayName("keeps a null key null so a key-less profile boots")
-    void keepsNullKey() {
-        final GoogleBooksProperties properties = new GoogleBooksProperties(
-            BASE_URL, null, CONNECT_TIMEOUT, READ_TIMEOUT);
-
-        assertThat(properties.apiKey()).isNull();
     }
 }

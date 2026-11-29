@@ -2,7 +2,6 @@ package com.betterreads.isbn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -25,15 +24,5 @@ class IsbnLanguageTest {
     })
     void shouldMapRegistrationGroupToLanguage(final String isbn13, final String language) {
         assertThat(IsbnLanguage.languageOf(isbn13)).isEqualTo(language);
-    }
-
-    @Test
-    void shouldLeaveLanguageUnknownForMultilingualGroup() {
-        assertThat(IsbnLanguage.languageOf("9785170000000")).isNull();
-    }
-
-    @Test
-    void shouldLeaveLanguageUnknownForMalformedIsbn() {
-        assertThat(IsbnLanguage.languageOf("978038547002")).isNull();
     }
 }

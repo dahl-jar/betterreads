@@ -73,6 +73,15 @@ class ItunesApiWireMockTest extends WireMockFixture {
 
         assertThatThrownBy(() -> api.lookupByIsbn(ISBN)).isInstanceOf(ItunesUnavailableException.class);
         WIREMOCK.verify(0, getRequestedFor(urlPathEqualTo(LOOKUP_PATH)));
+
+        PERMITS.set(true);
+        stubLookup(aResponse().withStatus(HTTP_SERVER_ERROR));
+
+        assertThatThrownBy(() -> api.lookupByIsbn(ISBN)).isInstanceOf(ItunesUnavailableException.class);
+
+        stubLookup(okJson("<html>maintenance</html>"));
+
+        assertThatThrownBy(() -> api.lookupByIsbn(ISBN)).isInstanceOf(ItunesUnavailableException.class);
     }
 
     @Test
@@ -82,25 +91,13 @@ class ItunesApiWireMockTest extends WireMockFixture {
         final Optional<ItunesBook> book = api.lookupByIsbn(ISBN);
 
         assertThat(book).contains(new ItunesBook(ARTWORK, STORE));
-    }
 
-    @Test
-    void shouldSkipAnAudiobookListedBeforeTheEbook() {
         stubLookup(okJson(search()
             .withBook("audiobook", ItunesSearchJson.AUDIOBOOK_THUMBNAIL, STORE)
             .andBook(EBOOK, THUMBNAIL, STORE)
             .toString()));
 
-        final Optional<ItunesBook> book = api.lookupByIsbn(ISBN);
-
-        assertThat(book).contains(new ItunesBook(ARTWORK, STORE));
-    }
-
-    @Test
-    void shouldThrowWhenApplesServerFails() {
-        stubLookup(aResponse().withStatus(HTTP_SERVER_ERROR));
-
-        assertThatThrownBy(() -> api.lookupByIsbn(ISBN)).isInstanceOf(ItunesUnavailableException.class);
+        assertThat(api.lookupByIsbn(ISBN)).contains(new ItunesBook(ARTWORK, STORE));
     }
 
     @Test
@@ -110,13 +107,6 @@ class ItunesApiWireMockTest extends WireMockFixture {
         final Optional<ItunesBook> book = api.lookupByIsbn(ISBN);
 
         assertThat(book).isEmpty();
-    }
-
-    @Test
-    void shouldThrowWhenAppleSendsAnUnreadableReply() {
-        stubLookup(okJson("<html>maintenance</html>"));
-
-        assertThatThrownBy(() -> api.lookupByIsbn(ISBN)).isInstanceOf(ItunesUnavailableException.class);
     }
 
     @Test

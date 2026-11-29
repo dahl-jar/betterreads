@@ -21,18 +21,8 @@ public final class AuthorSearchJson {
         return new AuthorSearchJson();
     }
 
-    public AuthorSearchJson withId(final String id) {
-        HardcoverSearchHits.picked(json).put("id", id);
-        return this;
-    }
-
     public AuthorSearchJson withName(final String name) {
         HardcoverSearchHits.picked(json).put(NAME, name);
-        return this;
-    }
-
-    public AuthorSearchJson withoutName() {
-        HardcoverSearchHits.picked(json).remove(NAME);
         return this;
     }
 

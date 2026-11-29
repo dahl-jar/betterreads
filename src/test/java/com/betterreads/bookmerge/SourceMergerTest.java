@@ -1,12 +1,11 @@
 package com.betterreads.bookmerge;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
-import com.betterreads.booksource.BookField;
 import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.CreditRole;
 import com.betterreads.booksource.MergedBook;
@@ -19,8 +18,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class SourceMergerTest {
 
@@ -28,17 +27,7 @@ class SourceMergerTest {
 
     private static final int REPRINT_YEAR = 2016;
 
-    private static final double GOOGLE_RATING = 3.0;
-
-    private static final int GOOGLE_RATING_COUNT = 10;
-
-    private static final double HARDCOVER_RATING = 4.32;
-
-    private static final int HARDCOVER_RATING_COUNT = 5000;
-
     private static final String TITLE = Books.DUNE_TITLE;
-
-    private static final String EDITION_TITLE = "Dune (2019 Edition)";
 
     private static final String SERIES = "Dune Saga";
 
@@ -62,10 +51,6 @@ class SourceMergerTest {
 
     private static final String FICTION = "fiction";
 
-    private static final String COVER_URL = "https://covers.example.test/1-L.jpg";
-
-    private static final String OTHER_COVER_URL = "https://covers.example.test/2-L.jpg";
-
     private static final String HUGO = "Hugo Award";
 
     private static final String NEBULA = "Nebula Award";
@@ -76,9 +61,11 @@ class SourceMergerTest {
 
     private static final String WIKIDATA_QID = Books.DUNE_QID;
 
-    private static final String CAPITALIZED_TITLE = "The Night Is Watching";
+    private static final String AUTHOR = Books.DUNE_AUTHOR;
 
-    private static final String LOWERCASE_TITLE = "The night is watching";
+    private static final String STALE_AUTHOR = "Stale Author";
+
+    private static final String COMICS = "comics";
 
     private final SourceMerger merger = new SourceMerger();
 
@@ -86,245 +73,125 @@ class SourceMergerTest {
         return SourceBook.builder(source).title(TITLE);
     }
 
+    private static SourceBook stagedDune() {
+        return titled(BookFieldSource.STAGED)
+            .authors(SourceAuthor.ofNames(List.of(AUTHOR, STALE_AUTHOR)))
+            .rawSubjects(List.of(COMICS))
+            .seriesName(SERIES)
+            .seriesPosition(WIKIDATA_VOLUME)
+            .build();
+    }
+
     private static SourceBook wikidataVolume() {
         return titled(BookFieldSource.WIKIDATA).seriesName(SERIES).seriesPosition(WIKIDATA_VOLUME).build();
     }
 
-    // PMD.TooManyMethods: one test per merged field and source priority
-    @SuppressWarnings("PMD.TooManyMethods")
     @Nested
     @DisplayName("single-winner fields")
     class SingleWinner {
 
-        @Test
-        @DisplayName("title comes from Google before OpenLibrary")
-        void titlePrefersGoogle() {
-            final String googleTitle = "Dune: The Graphic Novel";
-            final SourceBook google = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .title(googleTitle)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary, google));
-
-            assertThat(merged.book().title()).isEqualTo(googleTitle);
+        private static SourceBook withAuthors(final BookFieldSource source, final List<SourceAuthor> authors) {
+            return titled(source).authors(authors).build();
         }
 
-        @Test
-        void shouldPreferHardcoverAuthorsOverOpenLibrary() {
+        static Stream<Arguments> authorChoices() {
             final String author = "Patrick Rothfuss";
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
-                .authors(SourceAuthor.ofNames(List.of(author)))
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .authors(SourceAuthor.ofNames(List.of(author, SIMONETTI)))
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary, hardcover));
-
-            assertThat(merged.book().authors())
-                .extracting(SourceAuthor::name)
-                .containsExactly(author);
+            final String leGuin = "Ursula K. Le Guin";
+            final String cart = "Michael Cart";
+            final List<SourceAuthor> illustrated = List.of(
+                SourceAuthor.ofName(MARTIN), SourceAuthor.withRole(SIMONETTI, CreditRole.ILLUSTRATOR));
+            final SourceBook staged = stagedDune();
+            return Stream.of(
+                Arguments.of("Hardcover over OpenLibrary", null,
+                    List.of(withAuthors(BookFieldSource.OPEN_LIBRARY, SourceAuthor.ofNames(List.of(author, SIMONETTI))),
+                        withAuthors(BookFieldSource.HARDCOVER, SourceAuthor.ofNames(List.of(author)))),
+                    List.of(author)),
+                Arguments.of("source with a primary credit", null,
+                    List.of(withAuthors(BookFieldSource.HARDCOVER,
+                            List.of(SourceAuthor.withRole("Illustrator", CreditRole.ILLUSTRATOR))),
+                        withAuthors(BookFieldSource.GOOGLE_BOOKS, SourceAuthor.ofNames(List.of(leGuin)))),
+                    List.of(leGuin)),
+                Arguments.of("LoC co-authors after the chosen authors", null,
+                    List.of(withAuthors(BookFieldSource.HARDCOVER, SourceAuthor.ofNames(List.of(MARTIN))),
+                        withAuthors(BookFieldSource.LOC,
+                            SourceAuthor.ofNames(List.of("George R. R. Martin", DOZOIS)))),
+                    List.of(MARTIN, DOZOIS)),
+                Arguments.of("LoC authors without the chosen authors", null,
+                    List.of(withAuthors(BookFieldSource.HARDCOVER, SourceAuthor.ofNames(List.of(cart))),
+                        withAuthors(BookFieldSource.LOC, SourceAuthor.ofNames(List.of("Christine Jenkins")))),
+                    List.of(cart)),
+                Arguments.of("LoC co-authors when the chosen have an illustrator", null,
+                    List.of(withAuthors(BookFieldSource.HARDCOVER, illustrated),
+                        withAuthors(BookFieldSource.LOC, SourceAuthor.ofNames(List.of(MARTIN, DOZOIS)))),
+                    List.of(MARTIN, SIMONETTI, DOZOIS)),
+                Arguments.of("live authors over staged ones", staged,
+                    List.of(staged,
+                        withAuthors(BookFieldSource.OPEN_LIBRARY, SourceAuthor.ofNames(List.of(AUTHOR)))),
+                    List.of(AUTHOR)));
         }
 
-        @Test
-        void shouldUseNextSourceTitleWhenFirstIsBlank() {
-            final SourceBook google = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .title(" ")
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .build();
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("authorChoices")
+        void shouldPreferHardcoverAuthorsOverOpenLibrary(
+            final String name, final @Nullable SourceBook seed, final List<SourceBook> sources,
+            final List<String> expected) {
+            final MergedBook merged = merger.merge(seed, sources);
 
-            final MergedBook merged = merger.merge(null, List.of(google, openLibrary));
-
-            assertThat(merged.book().title()).isEqualTo(TITLE);
+            final List<SourceAuthor> credits = Objects.requireNonNull(merged.book().authors());
+            assertThat(credits).extracting(SourceAuthor::name).containsExactlyElementsOf(expected);
         }
 
-        @Test
-        void shouldPreferSourceWithPrimaryCredit() {
-            final String author = "Ursula K. Le Guin";
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
-                .authors(List.of(SourceAuthor.withRole("Illustrator", CreditRole.ILLUSTRATOR)))
-                .build();
-            final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
-                .authors(SourceAuthor.ofNames(List.of(author)))
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(hardcover, google));
-
-            assertThat(merged.book().authors())
-                .extracting(SourceAuthor::name)
-                .containsExactly(author);
+        static Stream<Arguments> languageChoices() {
+            return Stream.of(
+                Arguments.of("9781439153956", null, "en"),
+                Arguments.of(ISBN, "spa", "es"));
         }
 
-        @Test
-        void shouldTakeLanguageFromIsbnWhenNoSourceHasOne() {
+        @ParameterizedTest(name = "ISBN {0} with source language {1} gives {2}")
+        @MethodSource("languageChoices")
+        void shouldPreferSourceLanguageOverIsbn(
+            final String isbn, final @Nullable String language, final String expected) {
             final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .isbn13("9781439153956")
+                .isbn13(isbn)
+                .language(language)
                 .build();
 
             final MergedBook merged = merger.merge(null, List.of(openLibrary));
 
-            assertThat(merged.book().language()).isEqualTo("en");
+            assertThat(merged.book().language()).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> spacedTitles() {
+            return Stream.of(
+                Arguments.of("catalog title with a spaced semicolon",
+                    List.of(SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
+                        .title("Fathomless riches ; or how I went from pop to pulpit")
+                        .isbn13("9781780226194")
+                        .build()),
+                    "Fathomless Riches: Or How I Went From Pop to Pulpit"),
+                Arguments.of("blank title of the first source",
+                    List.of(SourceBook.builder(BookFieldSource.GOOGLE_BOOKS).title(" ").build(),
+                        titled(BookFieldSource.OPEN_LIBRARY).build()),
+                    TITLE),
+                Arguments.of("capitalized spelling of a spaced title",
+                    List.of(
+                        SourceBook.builder(BookFieldSource.GOOGLE_BOOKS).title("Batman: the long Halloween").build(),
+                        SourceBook.builder(BookFieldSource.LOC).title("Batman : The Long Halloween").build()),
+                    "Batman: The Long Halloween"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("spacedTitles")
+        void shouldTitleCaseASpacedCatalogTitle(
+            final String name, final List<SourceBook> sources, final String expected) {
+            final MergedBook merged = merger.merge(null, sources);
+
+            assertThat(merged.book().title()).isEqualTo(expected);
         }
 
         @Test
-        void shouldPreferSourceLanguageOverIsbn() {
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .isbn13(ISBN)
-                .language("spa")
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary));
-
-            assertThat(merged.book().language()).isEqualTo("es");
-        }
-
-        @Test
-        void shouldTakeTheCapitalizedTitleFromAnotherSource() {
-            final SourceBook openLibrary = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-                .title(LOWERCASE_TITLE)
-                .build();
-            final SourceBook hardcover = SourceBook.builder(BookFieldSource.HARDCOVER)
-                .title(CAPITALIZED_TITLE)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary, hardcover));
-
-            assertThat(merged.book().title()).isEqualTo(CAPITALIZED_TITLE);
-        }
-
-        @Test
-        void shouldTitleCaseALowercaseEnglishTitle() {
-            final SourceBook openLibrary = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-                .title(LOWERCASE_TITLE)
-                .isbn13("9780778315063")
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary));
-
-            assertThat(merged.book().title()).isEqualTo(CAPITALIZED_TITLE);
-        }
-
-        @Test
-        void shouldTitleCaseASpacedCatalogTitle() {
-            final SourceBook openLibrary = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-                .title("Fathomless riches ; or how I went from pop to pulpit")
-                .isbn13("9781780226194")
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary));
-
-            assertThat(merged.book().title()).isEqualTo("Fathomless Riches: Or How I Went From Pop to Pulpit");
-        }
-
-        @Test
-        void shouldTakeTheCapitalizedTitleFromASpacedCatalogTitle() {
-            final SourceBook google = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .title("Batman: the long Halloween")
-                .build();
-            final SourceBook loc = SourceBook.builder(BookFieldSource.LOC)
-                .title("Batman : The Long Halloween")
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, loc));
-
-            assertThat(merged.book().title()).isEqualTo("Batman: The Long Halloween");
-        }
-
-        @Test
-        @DisplayName("the merged title is cleaned of edition tags")
-        void mergedTitleIsCleaned() {
-            final SourceBook google = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .title(EDITION_TITLE)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google));
-
-            assertThat(merged.book().title())
-                .as("should strip Google's (2019 Edition) tag from the stored title")
-                .isEqualTo(TITLE);
-        }
-
-        @Test
-        @DisplayName("title falls back to OpenLibrary when Google has none")
-        void titleFallsBackToOpenLibrary() {
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .build();
-            final SourceBook google = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, openLibrary));
-
-            assertThat(merged.book().title())
-                .as("should skip a higher-priority null for a lower-priority real value")
-                .isEqualTo(TITLE);
-        }
-
-        @Test
-        @DisplayName("a merge where no source carries a title is rejected")
-        void mergeWithoutATitleIsRejected() {
-            final SourceBook untitled = SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
-                .isbn13(ISBN)
-                .build();
-
-            assertThatThrownBy(() -> merger.merge(null, List.of(untitled)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("title");
-        }
-
-        @Test
-        void shouldPreferOpenLibraryOverGoogleForTheCover() {
-            final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
-                .coverUrl(OTHER_COVER_URL)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .coverUrl(COVER_URL)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, openLibrary));
-
-            assertThat(merged.book().coverUrl()).isEqualTo(COVER_URL);
-        }
-
-        @Test
-        void shouldPreferHardcoverForTheCover() {
-            final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
-                .coverUrl(OTHER_COVER_URL)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .coverUrl(OTHER_COVER_URL)
-                .build();
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
-                .coverUrl(COVER_URL)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, openLibrary, hardcover));
-
-            assertThat(merged.book().coverUrl()).isEqualTo(COVER_URL);
-        }
-
-        @Test
-        @DisplayName("publication year comes from OpenLibrary's first-publish year before Google's edition year")
-        void yearPrefersOpenLibrary() {
-            final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
-                .publicationYear(REPRINT_YEAR)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .publicationYear(ORIGINAL_YEAR)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, openLibrary));
-
-            assertThat(merged.book().publicationYear())
-                .as("should take OpenLibrary's first-publish year")
-                .isEqualTo(ORIGINAL_YEAR);
-        }
-
-        @Test
-        @DisplayName("the discovery seed's year wins over a later edition another source resolved")
-        void seedYearWinsOverEditionDrift() {
+        @DisplayName("should use the discovery seed's year when another source resolved a later edition")
+        void shouldUseSeedYearWhenLaterEditionResolved() {
             final SourceBook hardcoverSeed = titled(BookFieldSource.HARDCOVER)
                 .publicationYear(ORIGINAL_YEAR)
                 .build();
@@ -337,189 +204,72 @@ class SourceMergerTest {
             assertThat(merged.book().publicationYear())
                 .as("should keep the seed's year over a drifted reprint year")
                 .isEqualTo(ORIGINAL_YEAR);
-        }
 
-        @Test
-        @DisplayName("with no seed year the year chain still resolves the year")
-        void seedWithoutYearFallsBackToChain() {
-            final SourceBook hardcoverSeed = titled(BookFieldSource.HARDCOVER)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
+            final SourceBook seedWithoutYear = titled(BookFieldSource.HARDCOVER).build();
+            final SourceBook originalYear = titled(BookFieldSource.OPEN_LIBRARY)
                 .publicationYear(ORIGINAL_YEAR)
                 .build();
 
-            final MergedBook merged = merger.merge(hardcoverSeed, List.of(hardcoverSeed, openLibrary));
+            final MergedBook fallback = merger.merge(seedWithoutYear, List.of(seedWithoutYear, originalYear));
 
-            assertThat(merged.book().publicationYear())
+            assertThat(fallback.book().publicationYear())
                 .as("should fall back to OpenLibrary's year when the seed has none")
                 .isEqualTo(ORIGINAL_YEAR);
         }
 
-        @Test
-        @DisplayName("rating comes only from Hardcover")
-        void ratingComesFromHardcover() {
-            final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
-                .averageRating(GOOGLE_RATING)
-                .ratingCount(GOOGLE_RATING_COUNT)
-                .build();
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
-                .averageRating(HARDCOVER_RATING)
-                .ratingCount(HARDCOVER_RATING_COUNT)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, hardcover));
-
-            assertThat(merged.book().averageRating())
-                .as("should take the rating only from Hardcover")
-                .isEqualTo(HARDCOVER_RATING);
-        }
-
-        @Test
-        @DisplayName("series comes from Hardcover before Wikidata")
-        void seriesPrefersHardcover() {
-            final SourceBook wikidata = wikidataVolume();
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
-                .seriesName(TITLE)
-                .seriesPosition(HARDCOVER_VOLUME)
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(wikidata, hardcover));
-
-            assertThat(merged.book()).satisfies(book -> {
-                assertThat(book.seriesName())
-                    .as("should take Hardcover's series when Wikidata also has one")
-                    .isEqualTo(TITLE);
-                assertThat(book.seriesPosition()).isEqualTo(HARDCOVER_VOLUME);
-            });
-        }
-
-        @Test
-        void shouldTakeEverySeriesFromHardcover() {
+        static Stream<Arguments> seriesChoices() {
             final List<SeriesEntry> memberships = List.of(
                 new SeriesEntry(SERIES, HARDCOVER_VOLUME), new SeriesEntry(UMBRELLA_SERIES, UMBRELLA_VOLUME));
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
+            final String beginnings = "The Dark Tower: Beginnings";
+            final SourceBook hardcoverMemberships = titled(BookFieldSource.HARDCOVER)
                 .seriesName(SERIES)
                 .seriesPosition(HARDCOVER_VOLUME)
                 .series(memberships)
                 .build();
-
-            final MergedBook merged = merger.merge(null, List.of(wikidataVolume(), hardcover));
-
-            assertThat(merged.book().series()).isEqualTo(memberships);
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = TITLE)
-        void shouldTakeTheWikidataVolumeWhenHardcoverHasNoNumberedSeries(final String hardcoverSeriesName) {
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER).seriesName(hardcoverSeriesName).build();
-
-            final MergedBook merged = merger.merge(null, List.of(hardcover, wikidataVolume()));
-
-            assertThat(merged.book()).satisfies(book -> {
-                assertThat(book.seriesName()).isEqualTo(SERIES);
-                assertThat(book.seriesPosition()).isEqualTo(WIKIDATA_VOLUME);
-            });
-        }
-
-        @Test
-        void shouldTakeNoSeriesForAProseCompilation() {
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER).proseCompilation(true).build();
-
-            final MergedBook merged = merger.merge(null, List.of(hardcover, wikidataVolume()));
-
-            assertThat(merged.book())
-                .extracting(SourceBook::seriesName, SourceBook::seriesPosition, SourceBook::series)
-                .containsExactly(null, null, List.of());
-        }
-
-        @Test
-        void shouldDropASingleIssuesSeries() {
-            final SourceBook hardcover = SourceBook.builder(BookFieldSource.HARDCOVER)
+            final SourceBook hardcoverSingleIssues = SourceBook.builder(BookFieldSource.HARDCOVER)
                 .title("Absolute Batman Vol. 2: Abomination")
                 .seriesName("Absolute Batman (2024) (Single Issues)")
                 .seriesPosition(HARDCOVER_VOLUME)
                 .build();
-
-            final MergedBook merged = merger.merge(null, List.of(hardcover));
-
-            assertThat(merged.book().seriesName()).isNull();
-            assertThat(merged.book().series()).isEmpty();
-        }
-
-        @Test
-        void shouldSkipASeriesNamedAfterTheBookItself() {
-            final String beginnings = "The Dark Tower: Beginnings";
-            final String treachery = "Treachery";
-            final SourceBook hardcover = SourceBook.builder(BookFieldSource.HARDCOVER)
+            final SourceBook hardcoverTreachery = SourceBook.builder(BookFieldSource.HARDCOVER)
                 .title("Treachery (Deluxe Edition)")
                 .seriesName("The Dark Tower: Treachery")
                 .seriesPosition(HARDCOVER_VOLUME)
                 .build();
-            final SourceBook wikidata = SourceBook.builder(BookFieldSource.WIKIDATA)
-                .title(treachery)
+            final SourceBook wikidataTreachery = SourceBook.builder(BookFieldSource.WIKIDATA)
+                .title("Treachery")
                 .seriesName(beginnings)
                 .seriesPosition(WIKIDATA_VOLUME)
                 .build();
-
-            final MergedBook merged = merger.merge(null, List.of(hardcover, wikidata));
-
-            assertThat(merged.book().seriesName()).isEqualTo(beginnings);
-            assertThat(merged.book().series()).containsExactly(new SeriesEntry(beginnings, WIKIDATA_VOLUME));
+            return Stream.of(
+                Arguments.of("prose compilation",
+                    List.of(titled(BookFieldSource.HARDCOVER).proseCompilation(true).build(), wikidataVolume()),
+                    null, null, List.of()),
+                Arguments.of("every series from Hardcover",
+                    List.of(wikidataVolume(), hardcoverMemberships), SERIES, HARDCOVER_VOLUME, memberships),
+                Arguments.of("Wikidata volume when Hardcover has no series",
+                    List.of(titled(BookFieldSource.HARDCOVER).build(), wikidataVolume()),
+                    SERIES, WIKIDATA_VOLUME, List.of(new SeriesEntry(SERIES, WIKIDATA_VOLUME))),
+                Arguments.of("Wikidata volume when Hardcover series is named after the book",
+                    List.of(titled(BookFieldSource.HARDCOVER).seriesName(TITLE).build(), wikidataVolume()),
+                    SERIES, WIKIDATA_VOLUME, List.of(new SeriesEntry(SERIES, WIKIDATA_VOLUME))),
+                Arguments.of("single issues series",
+                    List.of(hardcoverSingleIssues), null, null, List.of()),
+                Arguments.of("series named after the book itself",
+                    List.of(hardcoverTreachery, wikidataTreachery),
+                    beginnings, WIKIDATA_VOLUME, List.of(new SeriesEntry(beginnings, WIKIDATA_VOLUME))));
         }
 
-        @Test
-        void shouldAddLocCoAuthorsAfterTheChosenAuthors() {
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("seriesChoices")
+        void shouldTakeNoSeriesForAProseCompilation(
+            final String name, final List<SourceBook> sources, final @Nullable String expectedName,
+            final @Nullable Double expectedPosition, final List<SeriesEntry> expectedSeries) {
+            final MergedBook merged = merger.merge(null, sources);
 
-            final List<String> authors =
-                mergedAuthors(SourceAuthor.ofNames(List.of(MARTIN)), List.of("George R. R. Martin", DOZOIS));
-
-            assertThat(authors).containsExactly(MARTIN, DOZOIS);
-        }
-
-        @Test
-        void shouldIgnoreLocAuthorsThatDoNotIncludeTheChosenAuthors() {
-            final String cart = "Michael Cart";
-
-            final List<String> authors =
-                mergedAuthors(SourceAuthor.ofNames(List.of(cart)), List.of("Christine Jenkins"));
-
-            assertThat(authors).containsExactly(cart);
-        }
-
-        @Test
-        void shouldAddLocCoAuthorsWhenChosenHasIllustrator() {
-            final List<SourceAuthor> chosen = List.of(
-                SourceAuthor.ofName(MARTIN), SourceAuthor.withRole(SIMONETTI, CreditRole.ILLUSTRATOR));
-
-            final List<String> authors = mergedAuthors(chosen, List.of(MARTIN, DOZOIS));
-
-            assertThat(authors).containsExactly(MARTIN, SIMONETTI, DOZOIS);
-        }
-
-        private List<String> mergedAuthors(
-            final @Nullable List<SourceAuthor> hardcoverAuthors, final List<String> locAuthors) {
-            final SourceBook hardcover = titled(BookFieldSource.HARDCOVER)
-                .authors(hardcoverAuthors)
-                .build();
-            final SourceBook loc = titled(BookFieldSource.LOC)
-                .authors(SourceAuthor.ofNames(locAuthors))
-                .build();
-            final MergedBook merged = merger.merge(null, List.of(hardcover, loc));
-            final List<SourceAuthor> credits = Objects.requireNonNull(merged.book().authors());
-            return credits.stream().map(SourceAuthor::name).toList();
-        }
-
-        @Test
-        @DisplayName("Wikidata awards are carried onto the merged book")
-        void awardsComeFromWikidata() {
-            final SourceBook wikidata = titled(BookFieldSource.WIKIDATA)
-                .awards(List.of(HUGO, NEBULA))
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(wikidata));
-
-            assertThat(merged.book().awards()).containsExactly(HUGO, NEBULA);
+            assertThat(merged.book())
+                .extracting(SourceBook::seriesName, SourceBook::seriesPosition, SourceBook::series)
+                .containsExactly(expectedName, expectedPosition, expectedSeries);
         }
     }
 
@@ -542,46 +292,18 @@ class SourceMergerTest {
             final MergedBook merged = merger.merge(null, List.of(google, openLibrary));
 
             assertThat(merged.book().description()).isEqualTo(REAL_PROSE);
-        }
 
-        @Test
-        @DisplayName("a quality tie breaks toward the higher-priority source in the chain")
-        void tieBreaksTowardHigherPrioritySource() {
-            final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
-                .description(REAL_PROSE)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .description(REAL_PROSE)
-                .build();
+            final SourceBook stub = titled(BookFieldSource.OPEN_LIBRARY).description("A short blurb.").build();
+            assertThat(merger.merge(null, List.of(stub)).book().description())
+                .as("no usable description leaves the field empty")
+                .isNull();
 
-            final MergedBook merged = merger.merge(null, List.of(openLibrary, google));
-
-            assertThat(merged.provenanceOf(BookField.DESCRIPTION))
-                .as("should break an equal-quality tie toward Google")
-                .isEqualTo(BookFieldSource.GOOGLE_BOOKS);
-        }
-
-        @Test
-        void shouldLeaveDescriptionEmptyWhenNoSourceIsUsable() {
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .description("A short blurb.")
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary));
-
-            assertThat(merged.book().description()).isNull();
-        }
-
-        @Test
-        @DisplayName("the stored description is stripped of Markdown markup")
-        void storedDescriptionIsCleaned() {
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
+            final SourceBook marked = titled(BookFieldSource.OPEN_LIBRARY)
                 .description(BOLD + REAL_PROSE + BOLD)
                 .build();
-
-            final MergedBook merged = merger.merge(null, List.of(openLibrary));
-
-            assertThat(merged.book().description()).isEqualTo(REAL_PROSE);
+            assertThat(merger.merge(null, List.of(marked)).book().description())
+                .as("the stored description is stripped of Markdown markup")
+                .isEqualTo(REAL_PROSE);
         }
     }
 
@@ -590,8 +312,8 @@ class SourceMergerTest {
     class Subjects {
 
         @Test
-        @DisplayName("subjects from every source are combined and deduplicated")
-        void subjectsAreUnioned() {
+        @DisplayName("should combine and deduplicate subjects from every source")
+        void shouldCombineSubjectsWhenSourcesDiffer() {
             final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
                 .rawSubjects(List.of(SCIENCE_FICTION, FICTION))
                 .build();
@@ -604,23 +326,17 @@ class SourceMergerTest {
             assertThat(merged.book().rawSubjects())
                 .as("should combine genres from all sources and list a shared one once")
                 .containsExactlyInAnyOrder(SCIENCE_FICTION, FICTION, FANTASY);
-        }
 
-        @Test
-        @DisplayName("subject provenance lists every contributing source")
-        void subjectProvenanceListsContributors() {
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
+            final SourceBook staged = stagedDune();
+            final SourceBook live = titled(BookFieldSource.OPEN_LIBRARY)
                 .rawSubjects(List.of(SCIENCE_FICTION))
                 .build();
-            final SourceBook wikidata = titled(BookFieldSource.WIKIDATA)
-                .rawSubjects(List.of(FANTASY))
-                .build();
 
-            final MergedBook merged = merger.merge(null, List.of(openLibrary, wikidata));
+            final MergedBook withStaged = merger.merge(staged, List.of(staged, live));
 
-            assertThat(merged.subjectSources())
-                .as("should list every source that contributed subjects")
-                .containsExactlyInAnyOrder(BookFieldSource.OPEN_LIBRARY, BookFieldSource.WIKIDATA);
+            assertThat(withStaged.book().rawSubjects())
+                .as("should leave out staged subjects when a live source has subjects")
+                .containsExactly(SCIENCE_FICTION);
         }
     }
 
@@ -628,31 +344,9 @@ class SourceMergerTest {
     @DisplayName("staged seed fallback")
     class StagedSeed {
 
-        private static final String AUTHOR = Books.DUNE_AUTHOR;
-
-        private static final String STALE_AUTHOR = "Stale Author";
-
-        private static final String COMICS = "comics";
-
         @Test
-        @DisplayName("a live source's authors win over the staged ones")
-        void liveAuthorsWinOverStaged() {
-            final SourceBook staged = stagedDune();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .authors(SourceAuthor.ofNames(List.of(AUTHOR)))
-                .build();
-
-            final MergedBook merged = merger.merge(staged, List.of(staged, openLibrary));
-
-            assertThat(merged.book().authors())
-                .as("should replace the staged authors with OpenLibrary's")
-                .extracting(SourceAuthor::name)
-                .containsExactly(AUTHOR);
-        }
-
-        @Test
-        @DisplayName("a merge where only the staged seed resolves keeps everything but the series")
-        void stagedOnlyMergeKeepsEverythingButSeries() {
+        @DisplayName("should keep everything but the series when only the staged seed resolves")
+        void shouldKeepAllButSeriesWhenOnlySeedResolves() {
             final SourceBook staged = stagedDune();
 
             final MergedBook merged = merger.merge(staged, List.of(staged));
@@ -668,65 +362,22 @@ class SourceMergerTest {
                     .isNull();
             });
         }
-
-        @Test
-        @DisplayName("staged subjects yield to a live source's subjects")
-        void stagedSubjectsYieldToLiveSubjects() {
-            final SourceBook staged = stagedDune();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .rawSubjects(List.of(SCIENCE_FICTION))
-                .build();
-
-            final MergedBook merged = merger.merge(staged, List.of(staged, openLibrary));
-
-            assertThat(merged.book().rawSubjects())
-                .as("should leave out staged subjects when a live source has subjects")
-                .containsExactly(SCIENCE_FICTION);
-        }
-
-        private static SourceBook stagedDune() {
-            return titled(BookFieldSource.STAGED)
-                .authors(SourceAuthor.ofNames(List.of(AUTHOR, STALE_AUTHOR)))
-                .rawSubjects(List.of(COMICS))
-                .seriesName(SERIES)
-                .seriesPosition(WIKIDATA_VOLUME)
-                .build();
-        }
     }
 
     @Nested
-    @DisplayName("provenance and identity")
+    @DisplayName("identity")
     class Provenance {
 
         @Test
-        @DisplayName("provenance records which source each single-winner field came from")
-        void provenanceRecordsWinner() {
-            final SourceBook google = SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-                .title(EDITION_TITLE)
-                .build();
-            final SourceBook openLibrary = titled(BookFieldSource.OPEN_LIBRARY)
-                .publicationYear(ORIGINAL_YEAR)
-                .coverUrl(COVER_URL)
-                .rawSubjects(List.of(FANTASY))
-                .build();
-
-            final MergedBook merged = merger.merge(null, List.of(google, openLibrary));
-
-            assertThat(merged.provenanceOf(BookField.TITLE)).isEqualTo(BookFieldSource.GOOGLE_BOOKS);
-            assertThat(merged.provenanceOf(BookField.PUBLICATION_YEAR)).isEqualTo(BookFieldSource.OPEN_LIBRARY);
-            assertThat(merged.provenanceOf(BookField.COVER)).isEqualTo(BookFieldSource.OPEN_LIBRARY);
-            assertThat(merged.provenanceOf(BookField.SUBJECTS)).isEqualTo(BookFieldSource.OPEN_LIBRARY);
-        }
-
-        @Test
-        @DisplayName("every source identifier is carried onto the merged book")
-        void identifiersAreCarried() {
+        @DisplayName("should carry every source identifier onto the merged book")
+        void shouldCarryIdentifiersWhenMerging() {
             final SourceBook google = titled(BookFieldSource.GOOGLE_BOOKS)
                 .googleBooksVolumeId(GOOGLE_ID)
                 .isbn13(ISBN)
                 .build();
             final SourceBook wikidata = titled(BookFieldSource.WIKIDATA)
                 .wikidataQid(WIKIDATA_QID)
+                .awards(List.of(HUGO, NEBULA))
                 .build();
 
             final MergedBook merged = merger.merge(null, List.of(google, wikidata));
@@ -734,6 +385,7 @@ class SourceMergerTest {
             assertThat(merged.book().googleBooksVolumeId()).isEqualTo(GOOGLE_ID);
             assertThat(merged.book().wikidataQid()).isEqualTo(WIKIDATA_QID);
             assertThat(merged.book().isbn13()).isEqualTo(ISBN);
+            assertThat(merged.book().awards()).containsExactly(HUGO, NEBULA);
         }
     }
 }

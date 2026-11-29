@@ -25,8 +25,6 @@ import com.betterreads.clients.websearch.MetadataJson;
 import com.betterreads.clients.websearch.SearchUsage;
 import org.assertj.core.api.Assertions;
 import org.assertj.core.data.TemporalUnitOffset;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 final class MetadataCheckSamples {
 
@@ -82,12 +80,6 @@ final class MetadataCheckSamples {
     static VerifiedMetadata clearsOnly() {
         return new VerifiedMetadata(null, null, null, null, null, null, null, null, true, true,
             Map.of(VerifiedField.SERIES, EVIDENCE));
-    }
-
-    static CheckedBook unreachable(final String field, final String source) {
-        final ObjectNode answer = new JsonMapper().createObjectNode();
-        answer.putObject(field).put("source", source);
-        return new CheckedBook(VerifiedMetadata.NONE, Map.of(field, FieldOutcome.PAGE_UNREACHABLE), answer);
     }
 
     private static CheckedBook checked(final VerifiedMetadata metadata, final FieldOutcome outcome) {

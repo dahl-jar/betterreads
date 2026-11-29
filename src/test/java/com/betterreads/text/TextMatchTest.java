@@ -3,10 +3,10 @@ package com.betterreads.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,37 +32,35 @@ class TextMatchTest {
 
     private static final String NO_WORDS = "???";
 
-    @Test
-    @DisplayName("case is ignored")
-    void shouldIgnoreCase() {
-        assertThat(TextMatch.canonicalTitleMatches("dune", "DUNE")).isTrue();
-    }
+    private static final List<String> NUMBER_WORDS = List.of(
+        "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve");
 
-    @Test
-    @DisplayName("a trailing colon subtitle on one side is ignored")
-    void ignoresColonSubtitle() {
-        assertThat(TextMatch.canonicalTitleMatches("Dune: A Novel", DUNE)).isTrue();
-    }
+    private static final List<String> ROMAN_NUMERALS = List.of(
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII");
 
-    @Test
-    @DisplayName("a trailing parenthetical qualifier on one side is ignored")
-    void ignoresParentheticalQualifier() {
-        assertThat(TextMatch.canonicalTitleMatches(DUNE, "Dune (novel)")).isTrue();
-    }
-
-    @Test
-    @DisplayName("a sequel sharing the leading word does not match")
-    void sequelDoesNotMatch() {
-        assertThat(TextMatch.canonicalTitleMatches(DUNE_MESSIAH, DUNE)).isFalse();
-    }
-
-    @Test
-    @DisplayName("a different book whose title contains the other does not match")
-    void containingTitleDoesNotMatch() {
-        assertThat(TextMatch.canonicalTitleMatches(DUNE, "Children of Dune")).isFalse();
+    @ParameterizedTest(name = "{0} with {1}: {2}")
+    @CsvSource({
+        "dune, DUNE, true",
+        "'Dune: A Novel', Dune, true",
+        "Dune, Dune (novel), true",
+        "Dune Messiah, Dune, false",
+        "Dune, Children of Dune, false"
+    })
+    void shouldMatchCanonicalTitleOnlyForTheSameBook(final String seed, final String hit, final boolean expected) {
+        assertThat(TextMatch.canonicalTitleMatches(seed, hit)).isEqualTo(expected);
     }
 
     static Stream<Arguments> sameBookTitles() {
+        return Stream.concat(titleRows(), volumeNumberRows());
+    }
+
+    private static Stream<Arguments> volumeNumberRows() {
+        return IntStream.rangeClosed(1, NUMBER_WORDS.size()).boxed().flatMap(number -> Stream.of(
+            arguments(SAGA_VOLUME + number, SAGA_VOLUME + NUMBER_WORDS.get(number - 1)),
+            arguments(SAGA_VOLUME + number, SAGA_VOLUME + ROMAN_NUMERALS.get(number - 1))));
+    }
+
+    private static Stream<Arguments> titleRows() {
         return Stream.of(
             arguments(DUNE, "Dune: Deluxe Edition"),
             arguments("The Martian", "Martian"),
@@ -107,28 +105,6 @@ class TextMatchTest {
     void shouldMatchSameBookTitles(final String seed, final String hit) {
         assertThat(TextMatch.sameBookTitle(seed, hit)).isTrue();
         assertThat(TextMatch.sameBookTitle(hit, seed)).isTrue();
-    }
-
-    @ParameterizedTest(name = "{0}, {1}, {2}")
-    @CsvSource({
-        "1, One, I",
-        "2, Two, II",
-        "3, Three, III",
-        "4, Four, IV",
-        "5, Five, V",
-        "6, Six, VI",
-        "7, Seven, VII",
-        "8, Eight, VIII",
-        "9, Nine, IX",
-        "10, Ten, X",
-        "11, Eleven, XI",
-        "12, Twelve, XII"
-    })
-    void shouldMatchVolumeNumberForms(final String digits, final String word, final String roman) {
-        final String volume = SAGA_VOLUME + digits;
-
-        assertThat(TextMatch.sameBookTitle(volume, SAGA_VOLUME + word)).isTrue();
-        assertThat(TextMatch.sameBookTitle(volume, SAGA_VOLUME + roman)).isTrue();
     }
 
     static Stream<Arguments> differentBookTitles() {

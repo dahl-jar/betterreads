@@ -15,10 +15,13 @@ import jakarta.persistence.EntityManager;
 
 import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.MergedBook;
+import com.betterreads.booksource.SeriesEntry;
 import com.betterreads.booksource.SourceBook;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -54,15 +57,20 @@ class BookUpsertServiceImplTest {
         assertThat(stored.getSeries()).containsExactly(STORMLIGHT);
     }
 
-    @Test
-    void shouldKeepSeriesWhenHardcoverReturnsAnotherBook() {
+    @ParameterizedTest(name = "Hardcover id {0} resolved from {1} leaves the series {2}")
+    @CsvSource({
+        "hc-2, HARDCOVER, The Stormlight Archive",
+        "hc-1, OPEN_LIBRARY, The Stormlight Archive",
+        "hc-1, HARDCOVER, The Cosmere"})
+    void shouldKeepSeriesWhenHardcoverReturnsAnotherBook(
+        final String incomingId, final BookFieldSource resolved, final String expectedSeries) {
         final Book stored = stored("hc-1");
-        final MergedBook merged = new MergedBook(source(BookFieldSource.HARDCOVER, "hc-2"),
-            Map.of(), Set.of(), Set.of(BookFieldSource.HARDCOVER));
+        final MergedBook merged = new MergedBook(source(BookFieldSource.HARDCOVER, incomingId),
+            Map.of(), Set.of(), Set.of(resolved));
 
         service.upsertFromSource(merged);
 
-        assertThat(stored.getSeries()).containsExactly(STORMLIGHT);
+        assertThat(stored.getSeries()).extracting(SeriesEntry::name).containsExactly(expectedSeries);
     }
 
     private Book stored(final @Nullable String hardcoverId) {

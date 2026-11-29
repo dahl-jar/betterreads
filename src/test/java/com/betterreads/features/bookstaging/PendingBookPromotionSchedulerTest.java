@@ -18,28 +18,18 @@ class PendingBookPromotionSchedulerTest {
     private final Executor sameThread = Runnable::run;
 
     @Test
-    @DisplayName("runs the promotion poll when enabled")
-    void runsPromotionPoll() {
-        final PendingBookPromotionScheduler scheduler = scheduler(true);
+    @DisplayName("should run the promotion poll only when enabled")
+    void shouldRunPollWhenEnabled() {
+        scheduler(false).scheduledPromotion();
+        verify(service, never()).promoteReady();
 
-        scheduler.scheduledPromotion();
-
+        scheduler(true).scheduledPromotion();
         verify(service).promoteReady();
     }
 
     @Test
-    @DisplayName("does nothing when disabled")
-    void skipsWhenDisabled() {
-        final PendingBookPromotionScheduler scheduler = scheduler(false);
-
-        scheduler.scheduledPromotion();
-
-        verify(service, never()).promoteReady();
-    }
-
-    @Test
-    @DisplayName("does not start a second poll while one is in progress")
-    void skipsWhenAlreadyRunning() {
+    @DisplayName("should not start a second poll while one is in progress")
+    void shouldSkipPollWhenOneInProgress() {
         final AtomicReference<PendingBookPromotionScheduler> ref = new AtomicReference<>();
         final Executor reentrant = task -> {
             ref.get().scheduledPromotion();

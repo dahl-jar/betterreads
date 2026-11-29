@@ -1,9 +1,9 @@
 package com.betterreads.features.catalogrefresh;
 
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +32,7 @@ class CatalogRefreshServiceTest {
     }
 
     @Test
+    @DisplayName("each flag switches only its own part of the refresh")
     void shouldRefreshEveryAuthorWhenAuthorsAreEnabled() {
         when(authors.findPrimaryCreditNames()).thenReturn(List.of(JORDAN, SANDERSON));
 
@@ -39,20 +40,18 @@ class CatalogRefreshServiceTest {
 
         verify(discovery).searchAuthorAndStage(JORDAN);
         verify(discovery).searchAuthorAndStage(SANDERSON);
-    }
-
-    @Test
-    void shouldSkipAuthorsWhenAuthorsAreDisabled() {
-        when(authors.findPrimaryCreditNames()).thenReturn(List.of(JORDAN));
+        verify(dueSeries, never()).refresh();
 
         service(false, true).refresh();
 
-        verify(discovery, never()).searchAuthorAndStage(anyString());
+        verify(dueSeries).refresh();
+        verify(discovery, times(1)).searchAuthorAndStage(JORDAN);
+        verify(discovery, times(1)).searchAuthorAndStage(SANDERSON);
     }
 
     @Test
-    @DisplayName("a failure on one author does not stop the remaining authors")
-    void oneFailureDoesNotStopTheRest() {
+    @DisplayName("should continue with the remaining authors when one author fails")
+    void shouldContinueWithRemainingAuthorsWhenOneFails() {
         when(authors.findPrimaryCreditNames()).thenReturn(List.of(JORDAN, SANDERSON));
         doThrow(new DataAccessResourceFailureException("boom"))
             .when(discovery).searchAuthorAndStage(JORDAN);
@@ -60,19 +59,5 @@ class CatalogRefreshServiceTest {
         service(true, false).refresh();
 
         verify(discovery).searchAuthorAndStage(SANDERSON);
-    }
-
-    @Test
-    void shouldRefreshDueSeriesWhenSeriesAreEnabled() {
-        service(false, true).refresh();
-
-        verify(dueSeries).refresh();
-    }
-
-    @Test
-    void shouldSkipSeriesWhenSeriesAreDisabled() {
-        service(true, false).refresh();
-
-        verify(dueSeries, never()).refresh();
     }
 }

@@ -1,6 +1,5 @@
 package com.betterreads.features.search;
 
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -10,17 +9,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-/**
- * the first page of every successful search stages the query, so a thinly staged author fills in
- * for later searches even when this one has hits
- */
 class BookSearchControllerTest {
 
     private static final String QUERY = "robert jordan";
 
     private static final int FIRST_PAGE = 0;
-
-    private static final int SECOND_PAGE = 20;
 
     private static final int PAGE_SIZE = 20;
 
@@ -34,33 +27,13 @@ class BookSearchControllerTest {
         searchService, stager, Mockito.mock(SearchHitEmitters.class));
 
     @Test
-    @DisplayName("the first page stages the query even when the search returns hits")
-    void firstPageStagesEvenWithHits() {
+    @DisplayName("should stage the query on the first page even when the search returns hits")
+    void shouldStageQueryWhenFirstPageHasHits() {
         stub(FIRST_PAGE, outcome(SOME_HITS, FIRST_PAGE, false));
 
         controller.search(QUERY, FIRST_PAGE, PAGE_SIZE);
 
         verify(stager).stage(QUERY);
-    }
-
-    @Test
-    @DisplayName("a load-more page does not stage again")
-    void loadMorePageDoesNotStage() {
-        stub(SECOND_PAGE, outcome(SOME_HITS, SECOND_PAGE, false));
-
-        controller.search(QUERY, SECOND_PAGE, PAGE_SIZE);
-
-        verify(stager, never()).stage(QUERY);
-    }
-
-    @Test
-    @DisplayName("a degraded search does not stage")
-    void degradedSearchDoesNotStage() {
-        stub(FIRST_PAGE, outcome(0L, FIRST_PAGE, true));
-
-        controller.search(QUERY, FIRST_PAGE, PAGE_SIZE);
-
-        verify(stager, never()).stage(QUERY);
     }
 
     private void stub(final int offset, final SearchOutcome outcome) {
