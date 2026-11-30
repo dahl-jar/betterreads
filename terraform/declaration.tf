@@ -71,6 +71,6 @@ variable "declaration" {
 
   validation {
     condition     = alltrue([for v in var.declaration : can(regex(local.name_pattern, v.name)) && alltrue([for r in values(v.readers) : can(regex(local.name_pattern, r.name))])])
-    error_message = "${join(", ", [for v in var.declaration : v.name if !can(regex(local.name_pattern, v.name)) || anytrue([for r in values(v.readers) : !can(regex(local.name_pattern, r.name))])])} have an entry or reader name outside A-Z, 0-9 and underscore"
+    error_message = "${join(", ", [for v in var.declaration : v.name if !can(regex(local.name_pattern, v.name)) || anytrue([for r in values(v.readers) : !can(regex(local.name_pattern, r.name))])])} have an entry or reader name that does not start with A-Z or has a character outside A-Z, 0-9 and underscore"
   }
 }

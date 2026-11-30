@@ -34,12 +34,12 @@ run "should_fail_when_environment_is_unknown" {
   expect_failures = [var.declaration]
 }
 
-run "should_fail_when_secret_has_no_environment" {
+run "should_fail_when_entry_has_no_environment" {
   command = plan
 
   variables {
     declaration = [
-      { name = "BAD", kind = "secret", environments = [], readers = { app = { name = "BAD", environments = [] } } },
+      { name = "BAD", kind = "setting", environments = [] },
     ]
   }
 
@@ -127,6 +127,18 @@ run "should_fail_when_name_has_invalid_characters" {
   variables {
     declaration = [
       { name = "BAD*", kind = "secret", environments = ["dev"], readers = { app = { name = "BAD", environments = ["dev"] } } },
+    ]
+  }
+
+  expect_failures = [var.declaration]
+}
+
+run "should_fail_when_reader_name_has_invalid_characters" {
+  command = plan
+
+  variables {
+    declaration = [
+      { name = "BAD", kind = "secret", environments = ["dev"], readers = { app = { name = "BAD*", environments = ["dev"] } } },
     ]
   }
 
