@@ -45,8 +45,8 @@ variable "declaration" {
   }
 
   validation {
-    condition     = alltrue([for v in var.declaration : length(v.environments) > 0 && length(setsubtract(v.environments, local.environments)) == 0])
-    error_message = "${join(", ", [for v in var.declaration : v.name if length(v.environments) == 0 || length(setsubtract(v.environments, local.environments)) > 0])} name an environment other than shared, dev or production, or no environment"
+    condition     = alltrue([for v in var.declaration : length(v.environments) > 0 && length(setsubtract(v.environments, local.environments)) == 0 && length(distinct(v.environments)) == length(v.environments)])
+    error_message = "${join(", ", [for v in var.declaration : v.name if length(v.environments) == 0 || length(setsubtract(v.environments, local.environments)) > 0 || length(distinct(v.environments)) != length(v.environments)])} name an environment other than shared, dev or production, no environment, or an environment twice"
   }
 
   validation {
@@ -65,8 +65,8 @@ variable "declaration" {
   }
 
   validation {
-    condition     = alltrue(flatten([for v in var.declaration : [for r in values(v.readers) : length(r.environments) > 0 && length(setsubtract(r.environments, v.environments)) == 0]]))
-    error_message = "${join(", ", [for v in var.declaration : v.name if anytrue([for r in values(v.readers) : length(r.environments) == 0 || length(setsubtract(r.environments, v.environments)) > 0])])} have a reader in an environment that the entry does not name, or in none"
+    condition     = alltrue(flatten([for v in var.declaration : [for r in values(v.readers) : length(r.environments) > 0 && length(setsubtract(r.environments, v.environments)) == 0 && length(distinct(r.environments)) == length(r.environments)]]))
+    error_message = "${join(", ", [for v in var.declaration : v.name if anytrue([for r in values(v.readers) : length(r.environments) == 0 || length(setsubtract(r.environments, v.environments)) > 0 || length(distinct(r.environments)) != length(r.environments)])])} have a reader in an environment that the entry does not name, in none, or in one twice"
   }
 
   validation {

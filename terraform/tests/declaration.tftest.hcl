@@ -144,3 +144,27 @@ run "should_fail_when_reader_has_no_environment" {
 
   expect_failures = [var.declaration]
 }
+
+run "should_fail_when_environment_is_listed_twice" {
+  command = plan
+
+  variables {
+    declaration = [
+      { name = "BAD", kind = "secret", environments = ["dev", "dev"], readers = { app = { name = "BAD", environments = ["dev"] } } },
+    ]
+  }
+
+  expect_failures = [var.declaration]
+}
+
+run "should_fail_when_reader_environment_is_listed_twice" {
+  command = plan
+
+  variables {
+    declaration = [
+      { name = "BAD", kind = "secret", environments = ["dev"], readers = { app = { name = "BAD", environments = ["dev", "dev"] } } },
+    ]
+  }
+
+  expect_failures = [var.declaration]
+}
