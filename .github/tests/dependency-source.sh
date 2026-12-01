@@ -24,7 +24,7 @@ readonly PACKAGE_MANAGER_LINE='s/^ *"packageManager": *"\([^"]*\)".*/\1/p'
 readonly NPM_PACKAGE="is-number@7.0.0"
 readonly NPM_PACKAGE_DIR="is-number"
 readonly FETCH_401="ERR_PNPM_FETCH_401"
-readonly JENKINS_SUMMARY="the websearch registry file pins CodeArtifact, the mirror is the only source, a mirror with the public source, an unknown source and a relative mirror fail, the default source is CodeArtifact, and an empty token is named"
+readonly JENKINS_SUMMARY="the websearch registry file pins CodeArtifact, the mirror is the only source, a mirror with the public source, an unknown source and a relative mirror fail, the default source is CodeArtifact, an empty token is named, a refused token stops the build, and a network error or an offline build names no refused token"
 readonly MAC_SUMMARY="the wrapper pin equals the published checksum, a websearch install without a token fails at CodeArtifact, an unlocked version, plugin or configuration and a changed checksum fail, bootJar and pmdMain each pass on their own through CodeArtifact, the metadata holds every entry the public source writes, the pins hold, and an offline build from the mirror passes"
 readonly TOOL_PINS_SCRIPT=".github/tests/tool_pins.py"
 readonly MIRROR_SCRIPT=".github/tests/mirror.py"
@@ -45,6 +45,11 @@ readonly EMPTY_MIRROR="empty-mirror"
 readonly MIRROR_WITH_PUBLIC_SOURCE="dependencySource 'public' and dependencyMirrorDir are both set, set only one"
 readonly RELATIVE_MIRROR_REFUSAL="dependencyMirrorDir must be an absolute path, got '${RELATIVE_MIRROR}'"
 readonly EMPTY_TOKEN_WARNING="CODEARTIFACT_AUTH_TOKEN is empty: set it to a CodeArtifact authorization token"
+readonly REFUSED_TOKEN="not-a-token"
+readonly PLUGIN_NOT_FOUND="was not found in any of the following sources"
+readonly REFUSED_TOKEN_MESSAGE="CodeArtifact refused CODEARTIFACT_AUTH_TOKEN (HTTP 401): set it to a new CodeArtifact authorization token"
+readonly UNREACHABLE_CODEARTIFACT_URL="https://codeartifact.invalid/maven/maven/"
+readonly UNREACHABLE_URL_LINE="s|^val codeartifactUrl = .*|val codeartifactUrl = \"${UNREACHABLE_CODEARTIFACT_URL}\"|"
 readonly ZERO_CHECKSUM="0000000000000000000000000000000000000000000000000000000000000000"
 readonly PROBE_CONFIGURATION="lockProbe"
 readonly GUAVA="com.google.guava:guava:33.7.2-jre"
@@ -67,6 +72,9 @@ readonly CASES=(
   check_relative_mirror_is_refused
   check_default_source_is_codeartifact
   check_empty_token_is_named
+  should_name_a_refused_token
+  should_not_name_the_token_on_a_network_error
+  should_not_call_codeartifact_offline
 )
 readonly MAC_CASES=(
   check_wrapper_pins_the_distribution_checksum
@@ -132,6 +140,15 @@ expect_failure() {
   fi
 }
 
+expect_failure_with_refused_token() {
+  local name="$1"
+  local home="$2"
+  shift 2
+  if output="$(CODEARTIFACT_AUTH_TOKEN="${REFUSED_TOKEN}" gradle_with_token_in "${home}" "$@")"; then
+    fail "${name}: gradle $* with a refused token passed, expected a failure"
+  fi
+}
+
 expect_text() {
   local name="$1"
   local text="$2"
@@ -172,7 +189,7 @@ set_up() {
     --exclude=./docker/websearch/node_modules -cf - .) | tar -xf - -C "${scratch}/repo"
   rm -f "${scratch}/repo/${DRY_RUN_METADATA}"
   local home
-  for home in gradle-home public-home mirror-home default-home offline-home; do
+  for home in gradle-home public-home mirror-home default-home offline-home refused-token-home unreachable-home offline-token-home; do
     seed_wrapper "${scratch}/${home}"
   done
 }
@@ -245,6 +262,26 @@ check_default_source_is_codeartifact() {
 check_empty_token_is_named() {
   expect_failure empty-token "${scratch}/default-home" help
   expect_text empty-token "${EMPTY_TOKEN_WARNING}"
+}
+
+should_name_a_refused_token() {
+  expect_failure_with_refused_token refused-token "${scratch}/refused-token-home" help
+  expect_text refused-token "${REFUSED_TOKEN_MESSAGE}"
+  expect_no_text refused-token "${REFUSED_TOKEN}"
+  expect_no_text refused-token "${PLUGIN_NOT_FOUND}"
+}
+
+should_not_name_the_token_on_a_network_error() {
+  sed -i.bak "${UNREACHABLE_URL_LINE}" "${scratch}/repo/${SETTINGS}"
+  expect_failure_with_refused_token unreachable "${scratch}/unreachable-home" help
+  restore "${SETTINGS}"
+  expect_text unreachable "${PLUGIN_NOT_FOUND}"
+  expect_no_text unreachable "CodeArtifact refused"
+}
+
+should_not_call_codeartifact_offline() {
+  expect_failure_with_refused_token offline-token "${scratch}/offline-token-home" --offline help
+  expect_no_text offline-token "CodeArtifact refused"
 }
 
 check_unlocked_version_is_refused() {
