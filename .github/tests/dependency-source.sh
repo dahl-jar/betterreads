@@ -25,9 +25,12 @@ readonly NPM_PACKAGE="is-number@7.0.0"
 readonly NPM_PACKAGE_DIR="is-number"
 readonly FETCH_401="ERR_PNPM_FETCH_401"
 readonly JENKINS_SUMMARY="the websearch registry file pins CodeArtifact, the mirror is the only source, a mirror with the public source, an unknown source and a relative mirror fail, the default source is CodeArtifact, an empty token is named, a refused token stops the build, and a network error or an offline build names no refused token"
-readonly MAC_SUMMARY="the wrapper pin equals the published checksum, a websearch install without a token fails at CodeArtifact, an unlocked version, plugin or configuration and a changed checksum fail, bootJar and pmdMain each pass on their own through CodeArtifact, the metadata holds every entry the public source writes, the pins hold, and an offline build from the mirror passes"
+readonly MAC_SUMMARY="the wrapper pin equals the published checksum, a websearch install without a token fails at CodeArtifact, an unlocked version, plugin or configuration and a changed checksum fail, bootJar and pmdMain each pass on their own through CodeArtifact, the metadata holds every entry the public source writes, the pins hold, an offline build from the mirror passes, the lock update stops without a token, and a failed Gradle call restores the dependency files"
 readonly TOOL_PINS_SCRIPT=".github/tests/tool_pins.py"
 readonly MIRROR_SCRIPT=".github/tests/mirror.py"
+readonly UPDATE_SCRIPT="script/update-dependency-locks.sh"
+readonly STUB_GRADLE_STATUS=3
+readonly STUB_TOKEN="stub-token"
 readonly JSOUP="org.jsoup:jsoup:1.23.2"
 readonly LOCKED_JSOUP="implementation(\"${JSOUP}\")"
 readonly UNLOCKED_JSOUP='implementation("org.jsoup:jsoup:1.24.1")'
@@ -88,6 +91,8 @@ readonly MAC_CASES=(
   check_public_source_matches_the_metadata
   check_pins_clear_the_advisories
   check_offline_build_from_mirror_passes
+  should_stop_the_lock_update_without_a_token
+  should_restore_the_dependency_files_when_gradle_fails
 )
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -410,6 +415,37 @@ check_offline_build_from_mirror_passes() {
     printf '%s\n' "${output}" >&2
     fail "offline-build: the offline build from the mirror failed"
   fi
+}
+
+should_stop_the_lock_update_without_a_token() {
+  if output="$(env -u CODEARTIFACT_AUTH_TOKEN bash "${scratch}/repo/${UPDATE_SCRIPT}" 2>&1)"; then
+    fail "lock-update: ${UPDATE_SCRIPT} with CODEARTIFACT_AUTH_TOKEN unset passed, expected a failure"
+  fi
+  expect_text lock-update "update-dependency-locks.sh: ${EMPTY_TOKEN_WARNING}"
+  expect_dependency_files_unchanged lock-update
+}
+
+expect_dependency_files_unchanged() {
+  local name="$1" file
+  for file in "${LOCKFILE}" "${BUILDSCRIPT_LOCKFILE}" "${METADATA}"; do
+    cmp -s "${root}/${file}" "${scratch}/repo/${file}" || fail "${name}: ${UPDATE_SCRIPT} changed ${file}"
+  done
+}
+
+should_restore_the_dependency_files_when_gradle_fails() {
+  local script_tmp="${scratch}/script-tmp"
+  mkdir -p "${script_tmp}"
+  printf "#!/usr/bin/env bash\nfor file in %s %s %s; do\n  echo changed >> \"\${file}\"\ndone\nexit %s\n" \
+    "${LOCKFILE}" "${BUILDSCRIPT_LOCKFILE}" "${METADATA}" "${STUB_GRADLE_STATUS}" > "${scratch}/repo/gradlew"
+  local status=0
+  output="$(TMPDIR="${script_tmp}" CODEARTIFACT_AUTH_TOKEN="${STUB_TOKEN}" bash "${scratch}/repo/${UPDATE_SCRIPT}" 2>&1)" ||
+    status=$?
+  restore gradlew
+  [[ "${status}" -eq "${STUB_GRADLE_STATUS}" ]] ||
+    fail "lock-update-restore: exit status ${status}, expected ${STUB_GRADLE_STATUS}"
+  expect_dependency_files_unchanged lock-update-restore
+  [[ -z "$(ls -A "${script_tmp}")" ]] ||
+    fail "lock-update-restore: ${UPDATE_SCRIPT} left a scratch folder in ${script_tmp}"
 }
 
 main() {
