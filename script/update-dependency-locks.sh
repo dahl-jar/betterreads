@@ -14,8 +14,12 @@ readonly INTERRUPT_STATUS=130
 readonly HANGUP_STATUS=129
 readonly TERMINATE_STATUS=143
 readonly SCRATCH_TEMPLATE="update-dependency-locks.XXXXXX"
+readonly LOCK_DIR=".gradle/update-dependency-locks.lock"
+readonly LOCK_PARENT=".gradle"
+readonly LOCK_HELD_MESSAGE="${LOCK_DIR} exists: another run has it, or a dead run left it, remove the folder if no run is active"
 
 backup_complete=false
+lock_taken=false
 
 fail() {
   printf '%s: %s\n' "${SCRIPT}" "$1" >&2
@@ -38,8 +42,15 @@ gradle_in_fresh_home() {
     GRADLE_USER_HOME="${home}" ./gradlew --no-daemon --console=plain "$@")
 }
 
+remove_lock() {
+  if [[ "${lock_taken}" == true ]]; then
+    rmdir "${root}/${LOCK_DIR}"
+  fi
+}
+
 clean_up() {
   local status=$?
+  set +e
   trap '' INT TERM HUP
   local restore_failed=false
   if [[ "${status}" -ne 0 && "${backup_complete}" == true ]]; then
@@ -49,22 +60,28 @@ clean_up() {
     done
     if [[ "${restore_failed}" == true ]]; then
       say "restore failed, backups are in ${scratch}/backup"
+      remove_lock
       exit "${status}"
     fi
     say "restored ${DEPENDENCY_FILES[*]}"
   fi
+  remove_lock
   rm -rf "${scratch}"
   exit "${status}"
 }
 
 main() {
-  [[ -n "${CODEARTIFACT_AUTH_TOKEN:-}" ]] || fail "${EMPTY_TOKEN_MESSAGE}"
+  [[ -n "${CODEARTIFACT_AUTH_TOKEN:+set}" ]] || fail "${EMPTY_TOKEN_MESSAGE}"
   root="$(cd "$(dirname "$0")/.." && pwd)"
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/${SCRATCH_TEMPLATE}")"
   trap clean_up EXIT
   trap 'exit "${INTERRUPT_STATUS}"' INT
   trap 'exit "${HANGUP_STATUS}"' HUP
   trap 'exit "${TERMINATE_STATUS}"' TERM
+  trap '' PIPE
+  mkdir -p "${root}/${LOCK_PARENT}"
+  mkdir "${root}/${LOCK_DIR}" 2>/dev/null || fail "${LOCK_HELD_MESSAGE}"
+  lock_taken=true
   wrapper_dist="$(sed -n "${WRAPPER_DIST_LINE}" "${root}/${WRAPPER_PROPERTIES}")"
   [[ -n "${wrapper_dist}" ]] || fail "${WRAPPER_PROPERTIES} has no distributionUrl with a gradle-<version> zip"
   mkdir -p "${scratch}/backup/gradle"
