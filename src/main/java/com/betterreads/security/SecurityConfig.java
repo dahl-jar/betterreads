@@ -75,7 +75,8 @@ final class SecurityConfig {
         "/api/v1/auth/reset-password",
         "/api/v1/auth/verify-email",
         "/api/v1/auth/resend-verification",
-        "/healthz"
+        "/healthz",
+        "/version"
     };
 
     private final int managementPort;
