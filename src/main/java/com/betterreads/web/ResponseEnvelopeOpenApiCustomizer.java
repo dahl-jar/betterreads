@@ -36,6 +36,8 @@ class ResponseEnvelopeOpenApiCustomizer {
 
     private static final String EVENT_STREAM = "text/event-stream";
 
+    private static final String TEXT_PLAIN = "text/plain";
+
     private static final String IMAGE_PREFIX = "image/";
 
     @Bean
@@ -68,6 +70,7 @@ class ResponseEnvelopeOpenApiCustomizer {
             final Schema<?> original = media.getSchema();
             if (original != null
                 && !EVENT_STREAM.equals(contentType)
+                && !TEXT_PLAIN.equals(contentType)
                 && !contentType.startsWith(IMAGE_PREFIX)
                 && !HEALTH_SCHEMA.equals(refName(original))) {
                 media.setSchema(wrapperSchema(original));
