@@ -6,7 +6,11 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.Base64
 
-val codeartifactUrl = "https://codeartifact.invalid/maven/maven/"
+val codeartifactUrlProperty = "codeartifactUrl"
+val codeartifactUrl: String by lazy {
+    providers.gradleProperty(codeartifactUrlProperty).orNull
+        ?: throw GradleException("$codeartifactUrlProperty is unset: set it in ~/.gradle/gradle.properties or pass -PdependencySource=public")
+}
 val codeartifactUsername = "aws"
 val codeartifactTokenVariable = "CODEARTIFACT_AUTH_TOKEN"
 val publicSourceName = "public"

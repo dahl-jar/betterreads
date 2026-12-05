@@ -21,7 +21,7 @@ Java 25 · Spring Boot 4.0 · Postgres 17 · Meilisearch · Redis · MinIO · Fl
 cp .env.example .env
 
 # start Postgres and Redis
-docker compose -f docker/docker-compose.yml --env-file .env up -d
+docker compose --env-file .env up -d
 
 # run the API
 ./gradlew bootRun
@@ -45,23 +45,19 @@ The API listens on `http://localhost:8080`. Swagger UI is at `http://localhost:8
 ./gradlew bootJar
 
 # start Postgres and Redis
-docker compose -f docker/docker-compose.yml --env-file .env up -d
+docker compose --env-file .env up -d
 
 # stop Postgres and Redis and delete the Postgres volume
-docker compose -f docker/docker-compose.yml --env-file .env down -v
+docker compose --env-file .env down -v
 ```
 
 ## Architecture
 
 Each feature is one flat package under `features/`, holding its controller, service, repository, entities, and DTOs. Each external system gets its own package under `clients/`. Code that more than one slice uses lives in named shared modules such as `book`, `users`, and `web`. Slices reach each other only through interfaces in those modules, and ArchUnit checks the boundaries.
 
-## Deployment
-
-Production runs on a single-node k3s cluster. CI publishes the application image to GHCR, updates the Kubernetes manifests, and Argo CD applies the change. Cloudflare Tunnel routes `api.betterreadsapp.com` to the cluster.
-
 ## API
 
-The API is documented in Swagger UI at `/swagger-ui.html`, with the committed spec in [openapi.yaml](openapi.yaml).
+The API is documented in Swagger UI at `/swagger-ui.html`, with the committed spec in [openapi.yaml](docs/openapi.yaml).
 
 ## License
 

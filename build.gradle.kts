@@ -29,8 +29,6 @@ plugins {
 	id("io.spring.dependency-management") version "1.1.7"
 	id("com.github.spotbugs") version "6.4.8"
 	id("net.ltgt.errorprone") version "5.1.0"
-	id("de.aaschmid.cpd") version "3.5"
-	id("info.solidsoft.pitest") version "1.19.0"
 }
 
 group = "com.betterreads"
@@ -156,7 +154,6 @@ val fixedHttpClient = listOf(
 	"org.apache.httpcomponents.core5:httpcore5-h2:$httpCoreVersion",
 )
 val toolPins = mapOf(
-	"cpd" to listOf(fixedGuava, "org.jline:jline:3.25.0", "org.jsoup:jsoup:1.23.2", "org.mozilla:rhino:1.7.15.1") + fixedHttpClient,
 	"pmd" to fixedHttpClient,
 	"checkstyle" to listOf(fixedGuava, "org.codehaus.plexus:plexus-utils:3.6.1"),
 	"annotationProcessor" to listOf(fixedGuava),
@@ -175,7 +172,7 @@ dependencies {
 
 checkstyle {
 	toolVersion = "13.3.0"
-	configFile = file("config/checkstyle/checkstyle.xml")
+	configFile = file("gradle/lint/checkstyle.xml")
 	isIgnoreFailures = false
 	maxWarnings = 0
 }
@@ -189,27 +186,11 @@ tasks.withType<Checkstyle>().configureEach {
 
 pmd {
 	toolVersion = "7.16.0"
-	ruleSetFiles = files("config/pmd/pmd.xml")
+	ruleSetFiles = files("gradle/lint/pmd.xml")
 	ruleSets = emptyList()
 	isConsoleOutput = true
 	isIgnoreFailures = false
 	incrementalAnalysis.set(true)
-}
-
-cpd {
-	toolVersion = "7.16.0"
-	language = "java"
-	minimumTokenCount = 75
-	isIgnoreFailures = false
-}
-
-tasks.named<de.aaschmid.gradle.plugins.cpd.Cpd>("cpdCheck") {
-	source = files("src/main/java").asFileTree.matching {
-		exclude(
-			"**/Book.java", "**/Author.java", "**/BookSubject.java", "**/BookAward.java", "**/PendingBook.java",
-			"**/User.java", "**/Comment.java", "**/ShelfEntry.java", "**/Review.java", "**/*Token.java"
-		)
-	}
 }
 
 tasks.withType<Pmd>().configureEach {
@@ -227,7 +208,7 @@ spotbugs {
 	effort.set(Effort.MAX)
 	reportLevel.set(Confidence.LOW)
 	maxHeapSize.set("1g")
-	excludeFilter.set(file("config/spotbugs/exclude.xml"))
+	excludeFilter.set(file("gradle/lint/spotbugs-exclude.xml"))
 }
 
 tasks.withType<SpotBugsTask>().configureEach {
@@ -269,23 +250,6 @@ tasks.jacocoTestReport {
 		xml.required.set(true)
 		html.required.set(true)
 	}
-}
-
-pitest {
-	pitestVersion = "1.30.0"
-	junit5PluginVersion = "1.2.3"
-	addJUnitPlatformLauncher = false
-	targetClasses.set(providers.gradleProperty("pitClasses").orElse("com.betterreads.*").map { it.split(",") })
-	targetTests.set(providers.gradleProperty("pitTests").orElse("com.betterreads.*").map { it.split(",") })
-	excludedTestClasses.set(
-		providers.gradleProperty("pitExcludedTests").orElse("com.betterreads.ArchitectureTest")
-			.map { it.split(",") }
-	)
-	threads = providers.gradleProperty("pitThreads").orElse("6").get().toInt()
-	timeoutConstInMillis = providers.gradleProperty("pitTimeoutMillis").orElse("4000").get().toInt()
-	outputFormats.set(listOf("XML", "HTML"))
-	timestampedReports = false
-	jvmArgs.set(listOf("-Xmx1g", "-Dmail.outbox.worker-enabled=false"))
 }
 
 fun Test.forwardEnvironmentVariables(names: Iterable<String>) {

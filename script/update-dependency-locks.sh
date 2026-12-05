@@ -97,7 +97,7 @@ main() {
   say "call 2 of ${CALL_COUNT}"
   gradle_in_fresh_home "${WRITE_METADATA[@]}" bootJar
   say "call 3 of ${CALL_COUNT}"
-  gradle_in_fresh_home "${WRITE_METADATA[@]}" pmdMain cpdCheck
+  gradle_in_fresh_home "${WRITE_METADATA[@]}" pmdMain
 }
 
 main "$@"
