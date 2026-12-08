@@ -17,7 +17,6 @@ variable "declaration" {
   }))
 
   default = [
-    { name = "CLAUDE_CODE_OAUTH_TOKEN", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "CLAUDE_CODE_OAUTH_TOKEN", environments = ["dev", "production"] } } },
     { name = "DB_APP_PASSWORD", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "DB_APP_PASSWORD", environments = ["dev", "production"] } } },
     { name = "DB_PASSWORD", kind = "secret", environments = ["dev", "production"], readers = {
       app                 = { name = "DB_PASSWORD", environments = ["dev", "production"] }
@@ -25,8 +24,6 @@ variable "declaration" {
       "postgres-exporter" = { name = "DB_PASSWORD", environments = ["production"] }
       "postgres-backup"   = { name = "PGPASSWORD", environments = ["production"] }
     } },
-    { name = "GOOGLE_BOOKS_API_KEY", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "GOOGLE_BOOKS_API_KEY", environments = ["dev", "production"] } } },
-    { name = "HARDCOVER_BEARER_TOKEN", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "HARDCOVER_BEARER_TOKEN", environments = ["dev", "production"] } } },
     { name = "JWT_SECRET", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "JWT_SECRET", environments = ["dev", "production"] } } },
     { name = "MEILI_MASTER_KEY", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "MEILI_MASTER_KEY", environments = ["dev", "production"] }, meilisearch = { name = "MEILI_MASTER_KEY", environments = ["dev", "production"] } } },
     { name = "RESEND_API_KEY", kind = "secret", environments = ["dev", "production"], readers = { app = { name = "RESEND_API_KEY", environments = ["dev", "production"] } } },
