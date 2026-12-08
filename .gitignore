@@ -9,7 +9,6 @@ Thumbs.db
 .gradle/
 build/
 out/
-docker/websearch/node_modules/
 
 .idea/
 .settings/
