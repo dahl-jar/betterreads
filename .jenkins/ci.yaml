@@ -1,0 +1,13 @@
+kind: java
+
+'on':
+  push:
+    ci:
+      - '**'
+    deploy:
+      - main
+
+things:
+  - name: app
+    paths:
+      - '**'
