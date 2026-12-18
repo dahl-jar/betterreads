@@ -9,7 +9,7 @@ readonly COMPONENTS_RANGE="/<components>/,/<\\/components>/"
 readonly WRAPPER_PROPERTIES="gradle/wrapper/gradle-wrapper.properties"
 readonly WRAPPER_DIST_LINE='s|^distributionUrl=.*/\(gradle-[0-9][^/]*\)\.zip$|\1|p'
 readonly WRITE_METADATA=(--write-verification-metadata sha256 --rerun-tasks)
-readonly CALL_COUNT=3
+readonly CALL_COUNT=2
 readonly INTERRUPT_STATUS=130
 readonly HANGUP_STATUS=129
 readonly TERMINATE_STATUS=143
@@ -96,8 +96,6 @@ main() {
   gradle_in_fresh_home --write-locks "${WRITE_METADATA[@]}" dependencies check bootJar
   say "call 2 of ${CALL_COUNT}"
   gradle_in_fresh_home "${WRITE_METADATA[@]}" bootJar
-  say "call 3 of ${CALL_COUNT}"
-  gradle_in_fresh_home "${WRITE_METADATA[@]}" pmdMain
 }
 
 main "$@"

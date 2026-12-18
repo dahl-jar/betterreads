@@ -147,139 +147,10 @@ betterreads:
     deletion:
       grace-period-hours: ${AUTH_DELETION_GRACE_PERIOD_HOURS:720}
       scheduler-enabled: ${AUTH_DELETION_SCHEDULER_ENABLED:true}
-  catalog:
-    staging:
-      poll-enabled: ${CATALOG_STAGING_POLL_ENABLED:true}
-    refresh:
-      authors-enabled: ${CATALOG_REFRESH_AUTHORS_ENABLED:false}
-      series-enabled: ${CATALOG_REFRESH_SERIES_ENABLED:false}
-      max-books-per-run: ${CATALOG_REFRESH_MAX_BOOKS:50}
-    description-backfill:
-      enabled: ${CATALOG_DESCRIPTION_BACKFILL_ENABLED:true}
-      full-sweep: ${CATALOG_DESCRIPTION_FULL_SWEEP:false}
-    credit-backfill:
-      enabled: ${CATALOG_CREDIT_BACKFILL_ENABLED:false}
-      slice-size: ${CATALOG_CREDIT_BACKFILL_SLICE_SIZE:50}
-      cron: ${CATALOG_CREDIT_BACKFILL_CRON:0 * * * * *}
-      pause: ${CATALOG_CREDIT_BACKFILL_PAUSE:1s}
-    cover-backfill:
-      enabled: ${CATALOG_COVER_BACKFILL_ENABLED:true}
-      full-sweep: ${CATALOG_COVER_FULL_SWEEP:false}
-    cover-upgrade:
-      enabled: ${CATALOG_COVER_UPGRADE_ENABLED:false}
-      batch-size: ${CATALOG_COVER_UPGRADE_BATCH_SIZE:500}
-      search-again-after: ${CATALOG_COVER_UPGRADE_SEARCH_AGAIN_AFTER:P30D}
-      cron: ${CATALOG_COVER_UPGRADE_CRON:0 30 0 * * *}
-    cover-mirror:
-      max-concurrent: ${CATALOG_COVER_MIRROR_MAX_CONCURRENT:4}
-      retry-after: ${CATALOG_COVER_MIRROR_RETRY_AFTER:PT10M}
-      max-wait: ${CATALOG_COVER_MIRROR_MAX_WAIT:PT15S}
-      max-waiters: ${CATALOG_COVER_MIRROR_MAX_WAITERS:32}
-    metadata-check:
-      enabled: ${CATALOG_METADATA_CHECK_ENABLED:false}
-      batch-size: ${CATALOG_METADATA_CHECK_BATCH_SIZE:10}
-      max-books-per-run: ${CATALOG_METADATA_CHECK_MAX_BOOKS:100}
-      retry-after-failure: ${CATALOG_METADATA_CHECK_RETRY_AFTER_FAILURE:P1D}
-      retry-after-unconfirmed: ${CATALOG_METADATA_CHECK_RETRY_AFTER_UNCONFIRMED:P7D}
-      max-attempts: ${CATALOG_METADATA_CHECK_MAX_ATTEMPTS:3}
-      check-version: 2
   cache:
     book-detail-ttl: ${BOOK_DETAIL_CACHE_TTL:PT24H}
   search:
     author-reconcile-cron: ${SEARCH_AUTHOR_RECONCILE_CRON:0 40 3 * * *}
-
-openlibrary:
-  base-url: ${OPENLIBRARY_BASE_URL:https://openlibrary.org}
-  contact-email: ${OPENLIBRARY_CONTACT_EMAIL:contact@betterreadsapp.com}
-  connect-timeout: ${OPENLIBRARY_CONNECT_TIMEOUT:5000}
-  read-timeout: ${OPENLIBRARY_READ_TIMEOUT:10000}
-
-googlebooks:
-  base-url: ${GOOGLE_BOOKS_BASE_URL:https://www.googleapis.com/books/v1}
-  api-key: ${GOOGLE_BOOKS_API_KEY:}
-  connect-timeout: ${GOOGLE_BOOKS_CONNECT_TIMEOUT:5000}
-  read-timeout: ${GOOGLE_BOOKS_READ_TIMEOUT:10000}
-
-hardcover:
-  base-url: ${HARDCOVER_BASE_URL:https://api.hardcover.app/v1/graphql}
-  bearer-token: ${HARDCOVER_BEARER_TOKEN:}
-  connect-timeout: ${HARDCOVER_CONNECT_TIMEOUT:5000}
-  read-timeout: ${HARDCOVER_READ_TIMEOUT:10000}
-
-loc:
-  base-url: ${LOC_BASE_URL:http://lx2.loc.gov:210/lcdb}
-  connect-timeout: ${LOC_CONNECT_TIMEOUT:5000}
-  read-timeout: ${LOC_READ_TIMEOUT:10000}
-
-wikidata:
-  base-url: ${WIKIDATA_BASE_URL:https://www.wikidata.org}
-  connect-timeout: ${WIKIDATA_CONNECT_TIMEOUT:5000}
-  read-timeout: ${WIKIDATA_READ_TIMEOUT:10000}
-
-web-search:
-  bin: ${WEB_SEARCH_BIN:claude}
-  model: ${WEB_SEARCH_MODEL:claude-sonnet-5-5}
-  effort: ${WEB_SEARCH_EFFORT:medium}
-  max-turns: ${WEB_SEARCH_MAX_TURNS:80}
-  timeout: ${WEB_SEARCH_TIMEOUT:PT10M}
-  hook-script: ${WEB_SEARCH_HOOK_SCRIPT:/opt/websearch/restrict-search.mjs}
-  group-domains:
-    "[SFF]":
-      - isfdb.org
-      - bookseriesinorder.com
-      - baen.com
-      - store.gollancz.co.uk
-    "[COMIC]":
-      - idwpublishing.com
-      - viz.com
-      - yenpress.com
-      - abramsbooks.com
-    "[YOUNG_ADULT]":
-      - scholastic.com
-      - abramsbooks.com
-      - bookseriesinorder.com
-    "[GENERAL]":
-      - bookseriesinorder.com
-      - abramsbooks.com
-      - kensingtonbooks.com
-  shared-domains:
-    - en.wikipedia.org
-    - openlibrary.org
-    - books.google.com
-    - goodreads.com
-    - fictiondb.com
-    - kirkusreviews.com
-    - isbnsearch.org
-    - barnesandnoble.com
-    - thriftbooks.com
-    - books.apple.com
-    - target.com
-    - indigo.ca
-    - penguinrandomhouse.com
-    - penguin.co.uk
-    - us.macmillan.com
-    - panmacmillan.com
-    - hachettebookgroup.com
-    - headline.co.uk
-    - littlebrown.co.uk
-  search-only-domains:
-    - isfdb.org
-  page-connect-timeout: ${WEB_SEARCH_PAGE_CONNECT_TIMEOUT:5000}
-  page-read-timeout: ${WEB_SEARCH_PAGE_READ_TIMEOUT:15000}
-  page-max-bytes: ${WEB_SEARCH_PAGE_MAX_BYTES:2097152}
-  page-schemes:
-    - https
-
-wikipedia:
-  base-url: ${WIKIPEDIA_BASE_URL:https://en.wikipedia.org}
-  connect-timeout: ${WIKIPEDIA_CONNECT_TIMEOUT:5000}
-  read-timeout: ${WIKIPEDIA_READ_TIMEOUT:10000}
-
-itunes:
-  base-url: ${ITUNES_BASE_URL:https://itunes.apple.com}
-  connect-timeout: ${ITUNES_CONNECT_TIMEOUT:5000}
-  read-timeout: ${ITUNES_READ_TIMEOUT:10000}
-  rate-per-minute: ${ITUNES_RATE_PER_MINUTE:12}
 
 meilisearch:
   host: ${MEILISEARCH_HOST:http://localhost:7700}
@@ -292,11 +163,6 @@ minio:
   bucket: ${MINIO_BUCKET:betterreads-images}
   access-key: ${MINIO_ACCESS_KEY}
   secret-key: ${MINIO_SECRET_KEY}
-
-cover-fetch:
-  connect-timeout: ${COVER_FETCH_CONNECT_TIMEOUT:5000}
-  read-timeout: ${COVER_FETCH_READ_TIMEOUT:10000}
-  max-bytes: ${COVER_FETCH_MAX_BYTES:16777216}
 
 images:
   public-base-url: ${IMAGES_PUBLIC_BASE_URL:${SPRINGDOC_PUBLIC_URL:http://localhost:8080}}

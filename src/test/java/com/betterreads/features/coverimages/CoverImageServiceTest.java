@@ -1,13 +1,8 @@
 package com.betterreads.features.coverimages;
 
-import static com.betterreads.features.coverimages.CoverImageFixtures.COVER_URL;
-import static com.betterreads.features.coverimages.CoverImageFixtures.KEY;
-import static com.betterreads.features.coverimages.CoverImageFixtures.book;
-import static com.betterreads.features.coverimages.CoverImageFixtures.BOOK_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -28,7 +23,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class CoverImageServiceTest {
 
-    private static final String OBJECT_KEY = CoverMirrorService.objectKey(KEY, COVER_URL);
+    private static final long BOOK_ID = 1L;
+
+    private static final String KEY = "OL1W";
+
+    private static final String COVER_URL = "https://covers.example.org/1.jpg";
+
+    private static final String OBJECT_KEY = CoverImageService.objectKey(KEY, COVER_URL);
 
     private static final String JPEG_TYPE = "image/jpeg";
 
@@ -40,31 +41,38 @@ class CoverImageServiceTest {
 
     private final ImageStore imageStore = mock(ImageStore.class);
 
-    private final CoverMirrorGate mirrorGate = mock(CoverMirrorGate.class);
-
     private final CoverBlockRepository blocks = mock(CoverBlockRepository.class);
 
     private final CoverImageService service =
-        new CoverImageService(books, pendingBooks, blocks, imageStore, mirrorGate);
+        new CoverImageService(books, pendingBooks, blocks, imageStore);
 
-    static Stream<Arguments> missingCovers() {
+    static Stream<Arguments> storedCovers() {
         return Stream.of(
             arguments("promoted book", book(BOOK_ID), null),
             arguments("staging seed of a book not yet promoted", null, seed()));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("missingCovers")
-    @DisplayName("should mirror an un-stored cover from the promoted book or the staging seed, then serve it")
-    void shouldMirrorCoverWhenNotStored(final String row, final @Nullable Book book, final @Nullable PendingBook seed) {
+    @MethodSource("storedCovers")
+    @DisplayName("should serve a stored cover from the promoted book or the staging seed")
+    void shouldServeStoredCover(final String row, final @Nullable Book book, final @Nullable PendingBook seed) {
         when(books.findByDedupKey(KEY)).thenReturn(Optional.ofNullable(book));
         when(pendingBooks.findByDedupKey(KEY)).thenReturn(Optional.ofNullable(seed));
-        stubMirrorOnMiss();
+        when(imageStore.get(OBJECT_KEY)).thenReturn(Optional.of(new Image(JPEG, JPEG_TYPE)));
 
         final Optional<Image> cover = service.loadCover(KEY);
 
         assertThat(cover).as(row).isPresent();
-        verify(mirrorGate).mirror(KEY, COVER_URL);
+    }
+
+    @Test
+    void shouldReturnEmptyWhenCoverIsNotStored() {
+        when(books.findByDedupKey(KEY)).thenReturn(Optional.of(book(BOOK_ID)));
+        when(imageStore.get(OBJECT_KEY)).thenReturn(Optional.empty());
+
+        final Optional<Image> cover = service.loadCover(KEY);
+
+        assertThat(cover).isEmpty();
     }
 
     @Test
@@ -73,7 +81,7 @@ class CoverImageServiceTest {
         cleared.setCoverUrl(null);
         when(books.findByDedupKey(KEY)).thenReturn(Optional.of(cleared));
         when(pendingBooks.findByDedupKey(KEY)).thenReturn(Optional.of(seed()));
-        stubMirrorOnMiss();
+        when(imageStore.get(OBJECT_KEY)).thenReturn(Optional.of(new Image(JPEG, JPEG_TYPE)));
 
         final Optional<Image> cover = service.loadCover(KEY);
 
@@ -84,11 +92,19 @@ class CoverImageServiceTest {
     void shouldNotServeABlockedCover() {
         when(books.findByDedupKey(KEY)).thenReturn(Optional.of(book(BOOK_ID)));
         when(blocks.isBlocked(COVER_URL)).thenReturn(true);
-        stubMirrorOnMiss();
+        when(imageStore.get(OBJECT_KEY)).thenReturn(Optional.of(new Image(JPEG, JPEG_TYPE)));
 
         final Optional<Image> cover = service.loadCover(KEY);
 
         assertThat(cover).isEmpty();
+    }
+
+    private static Book book(final long bookId) {
+        final Book book = new Book();
+        book.setBookId(bookId);
+        book.setDedupKey(KEY);
+        book.setCoverUrl(COVER_URL);
+        return book;
     }
 
     private static PendingBook seed() {
@@ -97,12 +113,5 @@ class CoverImageServiceTest {
         seed.setCoverUrl(COVER_URL);
         seed.setStatus(PendingBookStatus.PENDING);
         return seed;
-    }
-
-    private void stubMirrorOnMiss() {
-        when(imageStore.get(OBJECT_KEY))
-            .thenReturn(Optional.empty())
-            .thenReturn(Optional.of(new Image(JPEG, JPEG_TYPE)));
-        when(mirrorGate.mirror(KEY, COVER_URL)).thenReturn(Optional.of(OBJECT_KEY));
     }
 }

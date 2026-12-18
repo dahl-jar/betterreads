@@ -48,12 +48,6 @@ final class ArchitectureTest {
             .matching("com.betterreads.clients.(*)..")
             .should()
             .notDependOnEachOther()
-            .ignoreDependency(
-                resideInAPackage("com.betterreads.clients.hardcover*"),
-                resideInAPackage("com.betterreads.clients.hardcover"))
-            .ignoreDependency(
-                resideInAPackage("com.betterreads.clients.wikipedia"),
-                resideInAPackage("com.betterreads.clients.wikidata"))
             .ignoreDependency(resideInAPackage(CLIENTS), resideInAPackage("com.betterreads.clients.http"))
             .check(classes);
     }

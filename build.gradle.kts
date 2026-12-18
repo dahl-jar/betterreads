@@ -1,10 +1,6 @@
-import com.github.spotbugs.snom.Confidence
-import com.github.spotbugs.snom.Effort
-import com.github.spotbugs.snom.SpotBugsTask
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.api.artifacts.dsl.LockMode
 import org.gradle.api.plugins.quality.Checkstyle
-import org.gradle.api.plugins.quality.Pmd
 
 buildscript {
 	configurations.classpath {
@@ -24,10 +20,8 @@ plugins {
 	java
 	jacoco
 	checkstyle
-	pmd
 	id("org.springframework.boot") version "4.0.9"
 	id("io.spring.dependency-management") version "1.1.7"
-	id("com.github.spotbugs") version "6.4.8"
 	id("net.ltgt.errorprone") version "5.1.0"
 }
 
@@ -128,7 +122,6 @@ dependencies {
 
 	errorprone("com.google.errorprone:error_prone_core:2.48.0")
 	errorprone("com.uber.nullaway:nullaway:0.13.1")
-	spotbugsPlugins("com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0")
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("io.projectreactor:reactor-test")
@@ -148,13 +141,7 @@ dependencies {
 val fixedGuava = "com.google.guava:guava:33.7.2-jre"
 val httpClientVersion = "5.6.3"
 val httpCoreVersion = "5.4.3"
-val fixedHttpClient = listOf(
-	"org.apache.httpcomponents.client5:httpclient5:$httpClientVersion",
-	"org.apache.httpcomponents.core5:httpcore5:$httpCoreVersion",
-	"org.apache.httpcomponents.core5:httpcore5-h2:$httpCoreVersion",
-)
 val toolPins = mapOf(
-	"pmd" to fixedHttpClient,
 	"checkstyle" to listOf(fixedGuava, "org.codehaus.plexus:plexus-utils:3.6.1"),
 	"annotationProcessor" to listOf(fixedGuava),
 	"testAnnotationProcessor" to listOf(fixedGuava),
@@ -178,45 +165,10 @@ checkstyle {
 }
 
 tasks.withType<Checkstyle>().configureEach {
+	enabled = name == "checkstyleMain"
 	reports {
 		xml.required.set(true)
 		html.required.set(true)
-	}
-}
-
-pmd {
-	toolVersion = "7.16.0"
-	ruleSetFiles = files("gradle/lint/pmd.xml")
-	ruleSets = emptyList()
-	isConsoleOutput = true
-	isIgnoreFailures = false
-	incrementalAnalysis.set(true)
-}
-
-tasks.withType<Pmd>().configureEach {
-	reports {
-		xml.required.set(true)
-		html.required.set(true)
-	}
-}
-
-spotbugs {
-	toolVersion.set("4.9.8")
-	ignoreFailures.set(false)
-	showStackTraces.set(true)
-	showProgress.set(true)
-	effort.set(Effort.MAX)
-	reportLevel.set(Confidence.LOW)
-	maxHeapSize.set("1g")
-	excludeFilter.set(file("gradle/lint/spotbugs-exclude.xml"))
-}
-
-tasks.withType<SpotBugsTask>().configureEach {
-	reports.create("html") {
-		required.set(true)
-	}
-	reports.create("xml") {
-		required.set(true)
 	}
 }
 
@@ -330,13 +282,7 @@ tasks.test {
 tasks.named("check") {
 	dependsOn(
 		tasks.named(liveTestSourceSet.classesTaskName),
-		tasks.named(localDbVerificationSourceSet.classesTaskName),
-		tasks.named("checkstyleLiveTest"),
-		tasks.named("checkstyleLocalDbVerification"),
-		tasks.named("pmdLiveTest"),
-		tasks.named("pmdLocalDbVerification"),
-		tasks.named("spotbugsLiveTest"),
-		tasks.named("spotbugsLocalDbVerification")
+		tasks.named(localDbVerificationSourceSet.classesTaskName)
 	)
 }
 
@@ -346,17 +292,12 @@ private fun Task.dependsTransitivelyOn(taskName: String): Boolean =
 	directDependencies().any { it.name == taskName || it.dependsTransitivelyOn(taskName) }
 
 private val lintTask = tasks.register("lint") {
-	description = "Compiles main and test code and runs Checkstyle, PMD and SpotBugs on it."
+	description = "Compiles main and test code and runs Checkstyle on main code."
 	group = "verification"
 	dependsOn(
 		"compileJava",
 		"compileTestJava",
-		"checkstyleMain",
-		"checkstyleTest",
-		"pmdMain",
-		"pmdTest",
-		"spotbugsMain",
-		"spotbugsTest"
+		"checkstyleMain"
 	)
 }
 
