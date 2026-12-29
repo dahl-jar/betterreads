@@ -7,6 +7,17 @@ run "should_accept_the_declared_variables" {
   }
 
   assert {
+    condition = {
+      for k, v in output.variables : k => v.readers["go-auth"]
+      if contains(keys(v.readers), "go-auth")
+      } == {
+      DB_APP_PASSWORD = { name = "DB_APP_PASSWORD", environments = tolist(["dev", "production"]) }
+      JWT_SECRET      = { name = "JWT_SECRET", environments = tolist(["dev", "production"]) }
+    }
+    error_message = "go-auth must read only DB_APP_PASSWORD and JWT_SECRET in dev and production"
+  }
+
+  assert {
     condition     = length(output.variables) == 15
     error_message = "the declaration does not hold 15 entries"
   }
