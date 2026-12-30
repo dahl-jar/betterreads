@@ -12,7 +12,7 @@ servers:
 - url: http://localhost:8080
   description: Production
 security:
-- bearer-jwt: []
+- access-cookie: []
 tags:
 - name: Operations
   description: Service health
@@ -27,7 +27,7 @@ tags:
 - name: Reviews
   description: Book reviews and ratings
 - name: Authentication
-  description: "Register, log in, and look up the current user"
+  description: "Register and manage accounts."
 - name: Shelf
   description: The current user's reading shelf
 paths:
@@ -257,12 +257,6 @@ paths:
       - Authentication
       summary: Change the current account's password
       operationId: changePassword
-      parameters:
-      - name: br_refresh
-        in: cookie
-        required: false
-        schema:
-          type: string
       requestBody:
         content:
           application/json:
@@ -273,8 +267,7 @@ paths:
         "503":
           description: Service Unavailable
         "204":
-          description: "Password changed. Other sessions are signed out at once, and\
-            \ this session keeps its refresh token."
+          description: Password changed. Other sessions are signed out. The current session stays signed in when the request carries its login cookie.
         "400":
           description: Wrong current password or invalid new password
           content:
@@ -606,116 +599,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
           description: Username already taken
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-        "429":
-          description: Rate limited
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-      security: []
-  /api/v1/auth/refresh:
-    post:
-      tags:
-      - Authentication
-      summary: Rotate access and refresh tokens
-      operationId: refresh
-      parameters:
-      - name: br_refresh
-        in: cookie
-        required: false
-        schema:
-          type: string
-      responses:
-        "503":
-          description: Service Unavailable
-        "200":
-          description: "New access token, refresh cookie rotated"
-          content:
-            '*/*':
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: "#/components/schemas/AuthResponse"
-        "401":
-          description: "Missing, expired, or already-rotated refresh token"
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-        "415":
-          description: Content type is not application/json
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-      security: []
-  /api/v1/auth/logout:
-    post:
-      tags:
-      - Authentication
-      summary: Revoke a refresh token
-      operationId: logout
-      parameters:
-      - name: br_refresh
-        in: cookie
-        required: false
-        schema:
-          type: string
-      responses:
-        "503":
-          description: Service Unavailable
-        "204":
-          description: Refresh cookie cleared
-        "415":
-          description: Content type is not application/json
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-      security: []
-  /api/v1/auth/login:
-    post:
-      tags:
-      - Authentication
-      summary: Log in with username or email
-      operationId: login
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
-        required: true
-      responses:
-        "503":
-          description: Service Unavailable
-        "200":
-          description: Authenticated
-          content:
-            '*/*':
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: "#/components/schemas/AuthResponse"
-        "400":
-          description: Validation failed
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-        "401":
-          description: Invalid credentials
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-        "403":
-          description: Email not verified
           content:
             '*/*':
               schema:
@@ -1505,29 +1388,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
       security: []
   /api/v1/auth/me:
-    get:
-      tags:
-      - Authentication
-      summary: Get the current authenticated user
-      operationId: me
-      responses:
-        "503":
-          description: Service Unavailable
-        "200":
-          description: Current user profile
-          content:
-            '*/*':
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: "#/components/schemas/UserResponse"
-        "401":
-          description: Missing or invalid access token
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
     delete:
       tags:
       - Authentication
@@ -1537,7 +1397,7 @@ paths:
         "503":
           description: Service Unavailable
         "204":
-          description: Account deleted and every session signed out at once
+          description: Account deleted. All sessions ended and __Host-access and __Secure-refresh cleared.
         "401":
           description: Missing or invalid access token
           content:
@@ -1823,57 +1683,6 @@ components:
       - email
       - password
       - username
-    AuthResponse:
-      type: object
-      properties:
-        accessToken:
-          type: string
-          description: Short-lived access JWT
-          example: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaWF0IjoxNzMwMDAwMDAwfQ.signature
-        user:
-          $ref: "#/components/schemas/UserResponse"
-    UserResponse:
-      type: object
-      properties:
-        username:
-          type: string
-          example: john.doe
-        email:
-          type: string
-          example: john.doe@example.com
-        emailVerified:
-          type: boolean
-          example: true
-        displayName:
-          type: string
-          example: John Doe
-        avatarUrl:
-          type: string
-          example: https://cdn.example.com/u/john-doe.png
-        bio:
-          type: string
-          example: Reads mostly sci-fi.
-    LoginRequest:
-      type: object
-      properties:
-        identifier:
-          type: string
-          description: Username or email
-          example: john.doe@example.com
-          minLength: 1
-        password:
-          type: string
-          description: Account password
-          example: '********'
-          minLength: 1
-        rememberMe:
-          type: boolean
-          description: Keeps the reader logged in for 30 days. Without it the login
-            ends when the browser closes
-          example: true
-      required:
-      - identifier
-      - password
     ForgotPasswordRequest:
       type: object
       properties:
@@ -2300,8 +2109,8 @@ components:
           format: int32
           example: 20
   securitySchemes:
-    bearer-jwt:
-      type: http
-      description: Access JWT from POST /api/v1/auth/login.
-      scheme: bearer
-      bearerFormat: JWT
+    access-cookie:
+      type: apiKey
+      description: go-auth access JWT. Cross-site writes can return 403.
+      name: __Host-access
+      in: cookie

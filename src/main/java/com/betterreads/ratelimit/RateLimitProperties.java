@@ -8,19 +8,9 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-/**
- * Per-IP token-bucket limits for the public endpoints, bound from {@code auth.rate-limit.*}.
- *
- * <p>{@code X-Forwarded-For} is only read when the immediate client matches a CIDR in
- * {@code trustedProxies}. Otherwise the bucket key is {@code remoteAddr} so a direct attacker
- * cannot pick a fresh bucket by setting the header.
- */
 @Validated
 @ConfigurationProperties(prefix = "auth.rate-limit")
 record RateLimitProperties(
-    @Positive long loginCapacity,
-    @Positive long loginRefillTokens,
-    @Positive long loginRefillSeconds,
     @Positive long registerCapacity,
     @Positive long registerRefillTokens,
     @Positive long registerRefillSeconds,

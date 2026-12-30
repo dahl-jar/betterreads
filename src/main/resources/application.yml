@@ -80,9 +80,6 @@ management:
 jwt:
   secret: ${JWT_SECRET}
   issuer: ${JWT_ISSUER:betterreads}
-  expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
-  refresh-expiration-days: ${JWT_REFRESH_EXPIRATION_DAYS:30}
-  session-expiration-hours: ${JWT_SESSION_EXPIRATION_HOURS:24}
 
 app:
   cors:
@@ -105,13 +102,7 @@ mail:
     lease-seconds: 300
 
 auth:
-  refresh-cookie:
-    secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
-    same-site: ${AUTH_REFRESH_COOKIE_SAME_SITE:Strict}
   rate-limit:
-    login-capacity: 10
-    login-refill-tokens: 1
-    login-refill-seconds: 6
     register-capacity: 5
     register-refill-tokens: 1
     register-refill-seconds: 60

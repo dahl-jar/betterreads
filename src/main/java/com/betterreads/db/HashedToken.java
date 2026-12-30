@@ -7,7 +7,6 @@ import jakarta.persistence.PrePersist;
 import java.time.Instant;
 
 @MappedSuperclass
-// NullAway.Init, PMD.DataClass: JPA sets the fields reflectively and an entity is a data holder.
 @SuppressWarnings({"NullAway.Init", "PMD.DataClass"})
 public class HashedToken {
 
@@ -40,10 +39,6 @@ public class HashedToken {
 
     public void setTokenHash(final String tokenHash) {
         this.tokenHash = tokenHash;
-    }
-
-    public void setIssuedAt(final Instant issuedAt) {
-        this.issuedAt = issuedAt;
     }
 
     public Instant getExpiresAt() {

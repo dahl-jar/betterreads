@@ -29,18 +29,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
 
-/**
- * Per-IP token-bucket rate limiter, shared across replicas through Redis.
- *
- * <p>Each limited endpoint draws from its own bucket, and an empty bucket returns 429 with
- * {@code Retry-After}.
- */
 @Component
 public final class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(RateLimitFilter.class);
-
-    private static final String LOGIN_PATH = "/api/v1/auth/login";
 
     private static final String REGISTER_PATH = "/api/v1/auth/register";
 
@@ -115,8 +107,6 @@ public final class RateLimitFilter extends OncePerRequestFilter {
 
     private static Map<String, Endpoint> buildEndpoints(final RateLimitProperties props) {
         return Map.ofEntries(
-            Map.entry(LOGIN_PATH, endpoint(HttpMethod.POST, "login", props.loginCapacity(),
-                props.loginRefillTokens(), props.loginRefillSeconds())),
             Map.entry(REGISTER_PATH, endpoint(HttpMethod.POST, "register", props.registerCapacity(),
                 props.registerRefillTokens(), props.registerRefillSeconds())),
             Map.entry(FORGOT_PASSWORD_PATH, endpoint(HttpMethod.POST, "forgot-password",
@@ -158,7 +148,6 @@ public final class RateLimitFilter extends OncePerRequestFilter {
         return new Endpoint(method, keyPrefix, config);
     }
 
-    /** Deletes every rate-limit bucket from Redis, so the next request starts at full. For tests. */
     public void reset() {
         Stream.concat(
                 endpoints.values().stream(),
