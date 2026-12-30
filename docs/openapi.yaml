@@ -739,6 +739,8 @@ paths:
       summary: Running version
       operationId: version
       responses:
+        "503":
+          description: Service Unavailable
         "200":
           description: OK
           content:

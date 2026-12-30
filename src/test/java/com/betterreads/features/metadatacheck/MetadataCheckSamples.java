@@ -12,9 +12,12 @@ import java.util.stream.Collectors;
 
 import com.betterreads.book.Book;
 import com.betterreads.book.FieldEvidence;
+import com.betterreads.book.ResolvedCredit;
 import com.betterreads.book.VerifiedField;
 import com.betterreads.book.VerifiedMetadata;
 import com.betterreads.booksource.BookFieldSource;
+import com.betterreads.booksource.CreditRole;
+import com.betterreads.booksource.SeriesEntry;
 import com.betterreads.booksource.SourceAuthor;
 import com.betterreads.booksource.SourceBook;
 import com.betterreads.clients.websearch.CheckOutcome;
@@ -23,6 +26,7 @@ import com.betterreads.clients.websearch.CheckedBook;
 import com.betterreads.clients.websearch.FieldOutcome;
 import com.betterreads.clients.websearch.MetadataJson;
 import com.betterreads.clients.websearch.SearchUsage;
+import com.betterreads.testsupport.Books;
 import org.assertj.core.api.Assertions;
 import org.assertj.core.data.TemporalUnitOffset;
 
@@ -95,6 +99,16 @@ final class MetadataCheckSamples {
         book.hardcoverId("hc-1");
         book.title("book");
         book.authors(List.of(SourceAuthor.ofName(AUTHOR)));
+        return book;
+    }
+
+    static Book withDetails(final Book book, final String author, final String coAuthor) {
+        book.replaceCredits(List.of(
+            new ResolvedCredit(Books.author(author), CreditRole.AUTHOR),
+            new ResolvedCredit(Books.author(coAuthor), CreditRole.AUTHOR)));
+        book.applyFrom(SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
+            .title(MetadataJson.TITLE).publicationYear(MetadataJson.YEAR).isbn13(MetadataJson.ISBN).build());
+        book.applySeries(List.of(new SeriesEntry(MetadataJson.SERIES, 1), MetadataJson.UNIVERSE_ENTRY), true);
         return book;
     }
 

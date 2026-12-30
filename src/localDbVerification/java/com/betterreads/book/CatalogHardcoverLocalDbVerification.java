@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 
 import com.betterreads.booksource.SourceBook;
 import com.betterreads.clients.hardcoverbook.HardcoverClient;
+import com.betterreads.testsupport.Books;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -67,7 +68,7 @@ class CatalogHardcoverLocalDbVerification {
         final Optional<SourceBook> source = hardcoverClient.fetchByTitleAuthor(title, author);
         assertThat(source).as("Hardcover knows %s", title).isPresent();
 
-        final Book persisted = bookUpsertService.upsertFromSource(source.get());
+        final Book persisted = bookUpsertService.upsertFromSource(Books.merged(source.get()));
         final String hardcoverId = Objects.requireNonNull(
             persisted.getHardcoverId(), "persisted book has no Hardcover id");
         final BigDecimal sourceRating = BigDecimal.valueOf(

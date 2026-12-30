@@ -131,7 +131,6 @@ dependencies {
 	spotbugsPlugins("com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0")
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
-	testImplementation("io.projectreactor:reactor-test")
 	testImplementation("org.springframework.security:spring-security-test")
 	testImplementation("org.wiremock:wiremock-standalone:3.13.2")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -276,8 +275,7 @@ val localDbVerificationEnvironmentVariables = listOf(
 	"DB_APP_USERNAME",
 	"GOOGLE_BOOKS_API_KEY",
 	"HARDCOVER_BEARER_TOKEN",
-	"RUN_LOCAL_DB_VERIFICATION",
-	"RUN_LOC_LIVE"
+	"RUN_LOCAL_DB_VERIFICATION"
 )
 
 tasks.register<Test>("liveTest") {

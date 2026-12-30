@@ -35,22 +35,26 @@ class PendingBookPromoterTest {
         new PendingBookMapper(), mock(ApplicationEventPublisher.class));
 
     @Test
-    @DisplayName("should record an incomplete attempt, stay PENDING below the cap and retire at the cap")
+    @DisplayName("should record the missing fields of an incomplete book")
     void shouldRecordAttemptWhenBookIncomplete() {
         final PendingBook row = pendingRow(0);
-        when(pendingBooks.findByDedupKey(DEDUP_KEY)).thenReturn(Optional.of(row));
         final MergedBook collected = collectedDune();
 
         promoter.promote(DEDUP_KEY, collected);
 
-        assertOneAttemptStillPending(row);
+        assertStillPending(row, 1);
         assertThat(row).satisfies(attempted -> {
             assertThat(attempted.getPublisher()).isEqualTo(PUBLISHER);
-            assertThat(attempted.getMissingFields()).isEqualTo("author\ncover\ndescription\nyear");
+            assertThat(attempted).extracting("missingFields")
+                .isEqualTo("author\ncover\ndescription\nyear");
         });
+    }
 
+    @Test
+    @DisplayName("should retire an incomplete book at the last attempt")
+    void shouldRetireAtTheLastAttempt() {
+        final MergedBook collected = collectedDune();
         final PendingBook lastAttempt = pendingRow(PendingBookPromoter.MAX_ATTEMPTS - 1);
-        when(pendingBooks.findByDedupKey(DEDUP_KEY)).thenReturn(Optional.of(lastAttempt));
 
         promoter.promote(DEDUP_KEY, collected);
 
@@ -58,28 +62,28 @@ class PendingBookPromoterTest {
     }
 
     @Test
-    @DisplayName("should record the attempt and stay PENDING below the cap when a promotion fails")
+    @DisplayName("should record the attempt when a promotion fails")
     void shouldRecordAttemptWhenPromotionFails() {
-        final PendingBook row = pendingRow(0);
-        when(pendingBooks.findByDedupKey(DEDUP_KEY)).thenReturn(Optional.of(row));
+        final PendingBook row = pendingRow(PendingBookPromoter.MAX_ATTEMPTS - 2);
 
         promoter.recordFailedAttempt(DEDUP_KEY);
 
-        assertOneAttemptStillPending(row);
+        assertStillPending(row, PendingBookPromoter.MAX_ATTEMPTS - 1);
     }
 
-    private static void assertOneAttemptStillPending(final PendingBook row) {
+    private static void assertStillPending(final PendingBook row, final int expectedAttempts) {
         assertThat(row).satisfies(attempted -> {
-            assertThat(attempted.getAttemptCount()).isEqualTo(1);
-            assertThat(attempted.getLastAttemptAt()).isNotNull();
+            assertThat(attempted.getAttemptCount()).isEqualTo(expectedAttempts);
+            assertThat(attempted).extracting("lastAttemptAt").isNotNull();
             assertThat(attempted.getStatus()).isEqualTo(PendingBookStatus.PENDING);
         });
     }
 
-    private static PendingBook pendingRow(final int attemptCount) {
+    private PendingBook pendingRow(final int attemptCount) {
         final PendingBook row = DuneBooks.pendingRow(DEDUP_KEY, TITLE);
         row.setStatus(PendingBookStatus.PENDING);
         row.setAttemptCount(attemptCount);
+        when(pendingBooks.findByDedupKey(DEDUP_KEY)).thenReturn(Optional.of(row));
         return row;
     }
 

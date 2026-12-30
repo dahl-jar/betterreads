@@ -34,10 +34,6 @@ public class Timestamped {
         return createdAt;
     }
 
-    public OffsetDateTime getUpdatedAt() {
-        return updatedAt;
-    }
-
     protected final void stampUpdatedAt(final OffsetDateTime timestamp) {
         this.updatedAt = timestamp;
     }

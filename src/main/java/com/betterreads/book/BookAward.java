@@ -36,10 +36,6 @@ public class BookAward {
         this.award = award;
     }
 
-    public Book getBook() {
-        return book;
-    }
-
     public String getAward() {
         return award;
     }

@@ -17,9 +17,9 @@ import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.MergedBook;
 import com.betterreads.booksource.SeriesEntry;
 import com.betterreads.booksource.SourceBook;
+import com.betterreads.testsupport.Books;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
@@ -48,23 +48,18 @@ class BookUpsertServiceImplTest {
         when(books.save(any(Book.class))).thenAnswer(call -> call.getArgument(0));
     }
 
-    @Test
-    void shouldKeepSeriesWhenTheSourceHasNoHardcoverId() {
-        final Book stored = stored(null);
-
-        service.upsertFromSource(source(BookFieldSource.OPEN_LIBRARY, null));
-
-        assertThat(stored.getSeries()).containsExactly(STORMLIGHT);
-    }
-
-    @ParameterizedTest(name = "Hardcover id {0} resolved from {1} leaves the series {2}")
+    @ParameterizedTest(name = "Stored {0}, incoming {1} resolved from {2} leaves the series {3}")
     @CsvSource({
-        "hc-2, HARDCOVER, The Stormlight Archive",
-        "hc-1, OPEN_LIBRARY, The Stormlight Archive",
-        "hc-1, HARDCOVER, The Cosmere"})
-    void shouldKeepSeriesWhenHardcoverReturnsAnotherBook(
-        final String incomingId, final BookFieldSource resolved, final String expectedSeries) {
-        final Book stored = stored("hc-1");
+        "hc-1, hc-2, HARDCOVER, The Stormlight Archive",
+        "hc-1, hc-1, OPEN_LIBRARY, The Stormlight Archive",
+        "hc-1, hc-1, HARDCOVER, The Cosmere",
+        ", hc-1, HARDCOVER, The Cosmere"})
+    void shouldUseTheSeriesFromTheMatchingHardcoverBook(
+        final @Nullable String storedId,
+        final String incomingId,
+        final BookFieldSource resolved,
+        final String expectedSeries) {
+        final Book stored = stored(storedId);
         final MergedBook merged = new MergedBook(source(BookFieldSource.HARDCOVER, incomingId),
             Map.of(), Set.of(), Set.of(resolved));
 
@@ -74,10 +69,9 @@ class BookUpsertServiceImplTest {
     }
 
     private Book stored(final @Nullable String hardcoverId) {
-        final Book book = new Book();
+        final Book book = Books.withId(BOOK_ID);
         book.applyFrom(source(BookFieldSource.OPEN_LIBRARY, hardcoverId));
         book.applySeries(List.of(STORMLIGHT), true);
-        book.setBookId(BOOK_ID);
         when(books.findByOpenLibraryWorkKey(WORK_KEY)).thenReturn(Optional.of(book));
         return book;
     }

@@ -13,6 +13,7 @@ import com.betterreads.booksource.SourceAuthor;
 import com.betterreads.booksource.SourceBook;
 import com.betterreads.logging.LogSanitizer;
 import com.betterreads.pendingbook.PendingBookRepository;
+import com.betterreads.testsupport.Books;
 import com.betterreads.text.EnglishText;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -217,34 +218,34 @@ class DescriptionBackfillLocalDbVerification {
     private void seedTopRatedBooks() {
         pendingBooks.deleteAll();
         books.deleteAll();
-        bookUpsertService.upsertFromSource(seeded("The Way of Kings", SANDERSON, TWOK_ISBN, TWOK_YEAR)
+        save(seeded("The Way of Kings", SANDERSON, TWOK_ISBN, TWOK_YEAR)
             .wikidataQid("Q2136877").openLibraryWorkKey("OL15358691W").hardcoverId("386446")
-            .description(TWOK_FACTS).build());
-        bookUpsertService.upsertFromSource(seeded("A Storm of Swords", "George R. R. Martin", ASOS_ISBN, ASOS_YEAR)
+            .description(TWOK_FACTS));
+        save(seeded("A Storm of Swords", "George R. R. Martin", ASOS_ISBN, ASOS_YEAR)
             .openLibraryWorkKey("OL257914W").hardcoverId("236")
-            .description(ASOS_MARKETING).build());
-        bookUpsertService.upsertFromSource(seeded("To Play the Fool", "Laurie R. King", FOOL_ISBN, FOOL_YEAR)
-            .wikidataQid("Q17014108").description(FOOL_FACTS).build());
-        bookUpsertService.upsertFromSource(seeded(EYE_TITLE, "Robert Jordan", EYE_ISBN, EYE_YEAR)
-            .wikidataQid("Q477994").description(EYE_BLURB).build());
-        bookUpsertService.upsertFromSource(seeded("The Will of the Many", "James Islington", WOTM_ISBN, WOTM_YEAR)
+            .description(ASOS_MARKETING));
+        save(seeded("To Play the Fool", "Laurie R. King", FOOL_ISBN, FOOL_YEAR)
+            .wikidataQid("Q17014108").description(FOOL_FACTS));
+        save(seeded(EYE_TITLE, "Robert Jordan", EYE_ISBN, EYE_YEAR)
+            .wikidataQid("Q477994").description(EYE_BLURB));
+        save(seeded("The Will of the Many", "James Islington", WOTM_ISBN, WOTM_YEAR)
             .wikidataQid("Q124153740").openLibraryWorkKey("OL31088394W").hardcoverId("594985")
-            .description(WOTM_FRENCH).build());
-        bookUpsertService.upsertFromSource(seeded("The Lost Metal", SANDERSON, LOST_METAL_ISBN, LOST_METAL_YEAR)
+            .description(WOTM_FRENCH));
+        save(seeded("The Lost Metal", SANDERSON, LOST_METAL_ISBN, LOST_METAL_YEAR)
             .wikidataQid("Q111635058").openLibraryWorkKey("OL26769924W").hardcoverId("427863")
-            .description(LOST_METAL_FACTS).build());
-        bookUpsertService.upsertFromSource(seeded("The Emperor's Soul", SANDERSON, SOUL_ISBN, SOUL_YEAR)
+            .description(LOST_METAL_FACTS));
+        save(seeded("The Emperor's Soul", SANDERSON, SOUL_ISBN, SOUL_YEAR)
             .wikidataQid("Q17060438").openLibraryWorkKey("OL19960448W").hardcoverId("427626")
-            .description(SOUL_FACTS).build());
-        bookUpsertService.upsertFromSource(seeded("11/22/63", "Stephen King", KENNEDY_ISBN, KENNEDY_YEAR)
+            .description(SOUL_FACTS));
+        save(seeded("11/22/63", "Stephen King", KENNEDY_ISBN, KENNEDY_YEAR)
             .wikidataQid("Q723020").openLibraryWorkKey("OL16002468W").hardcoverId("383587")
-            .description(KENNEDY_FACTS).build());
-        bookUpsertService.upsertFromSource(seeded(WOR_TITLE, SANDERSON, WOR_ISBN, WOR_YEAR)
+            .description(KENNEDY_FACTS));
+        save(seeded(WOR_TITLE, SANDERSON, WOR_ISBN, WOR_YEAR)
             .wikidataQid("Q8034469").openLibraryWorkKey("OL16813053W").hardcoverId("374131")
-            .description(WOR_BLURB).build());
-        bookUpsertService.upsertFromSource(seeded("Mistborn: The Final Empire", SANDERSON, MISTBORN_ISBN, MISTBORN_YEAR)
+            .description(WOR_BLURB));
+        save(seeded("Mistborn: The Final Empire", SANDERSON, MISTBORN_ISBN, MISTBORN_YEAR)
             .wikidataQid("Q2778373").openLibraryWorkKey("OL16044142W").hardcoverId("369692")
-            .description(MISTBORN_BLURB).build());
+            .description(MISTBORN_BLURB));
     }
 
     private void assertHealthyStoryBlurb(
@@ -261,6 +262,10 @@ class DescriptionBackfillLocalDbVerification {
             .containsAnyOf(characterNames)
             .doesNotContain("ebundle", "discounted", "is an epic fantasy novel written by",
                 "Prime Video", "major motion picture");
+    }
+
+    private void save(final SourceBook.Builder builder) {
+        bookUpsertService.upsertFromSource(Books.merged(builder.build()));
     }
 
     private static SourceBook.Builder seeded(

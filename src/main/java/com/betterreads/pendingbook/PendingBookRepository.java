@@ -18,10 +18,6 @@ public interface PendingBookRepository extends JpaRepository<PendingBook, Long> 
 
     Optional<PendingBook> findByDedupKey(String dedupKey);
 
-    Optional<PendingBook> findByIsbn13(String isbn13);
-
-    Optional<PendingBook> findByOpenLibraryWorkKey(String openLibraryWorkKey);
-
     @Query(value = "SELECT * FROM pending_book WHERE status = 'PENDING' AND (last_attempt_at IS NULL "
         + "OR last_attempt_at < CAST(:now AS timestamptz) - CASE "
         + "WHEN attempt_count <= 1 THEN INTERVAL '15 minutes' "

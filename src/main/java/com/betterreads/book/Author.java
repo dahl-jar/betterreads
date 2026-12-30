@@ -24,10 +24,6 @@ public class Author extends Timestamped {
     @Column(name = "author_id")
     private Long authorId;
 
-    @Column(name = "open_library_key", unique = true)
-    @Nullable
-    private String openLibraryKey;
-
     @Column(name = "wikidata_qid", unique = true)
     @Nullable
     private String wikidataQid;

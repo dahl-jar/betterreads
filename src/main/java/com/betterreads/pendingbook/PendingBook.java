@@ -165,10 +165,6 @@ public class PendingBook {
         }
     }
 
-    public Long getPendingBookId() {
-        return pendingBookId;
-    }
-
     public String getDedupKey() {
         return dedupKey;
     }
@@ -375,45 +371,20 @@ public class PendingBook {
         this.authors = authors;
     }
 
-    @Nullable
-    public String getTitleSource() {
-        return titleSource;
-    }
-
     public void setTitleSource(@Nullable final String titleSource) {
         this.titleSource = titleSource;
-    }
-
-    @Nullable
-    public String getDescriptionSource() {
-        return descriptionSource;
     }
 
     public void setDescriptionSource(@Nullable final String descriptionSource) {
         this.descriptionSource = descriptionSource;
     }
 
-    @Nullable
-    public String getCoverSource() {
-        return coverSource;
-    }
-
     public void setCoverSource(@Nullable final String coverSource) {
         this.coverSource = coverSource;
     }
 
-    @Nullable
-    public String getPublicationYearSource() {
-        return publicationYearSource;
-    }
-
     public void setPublicationYearSource(@Nullable final String publicationYearSource) {
         this.publicationYearSource = publicationYearSource;
-    }
-
-    @Nullable
-    public String getSubjectsSources() {
-        return subjectsSources;
     }
 
     public void setSubjectsSources(@Nullable final String subjectsSources) {
@@ -428,11 +399,6 @@ public class PendingBook {
         this.status = status;
     }
 
-    @Nullable
-    public String getMissingFields() {
-        return missingFields;
-    }
-
     public void setMissingFields(@Nullable final String missingFields) {
         this.missingFields = missingFields;
     }
@@ -443,15 +409,6 @@ public class PendingBook {
 
     public void setAttemptCount(final int attemptCount) {
         this.attemptCount = attemptCount;
-    }
-
-    public OffsetDateTime getFirstSeenAt() {
-        return firstSeenAt;
-    }
-
-    @Nullable
-    public OffsetDateTime getLastAttemptAt() {
-        return lastAttemptAt;
     }
 
     public void setLastAttemptAt(@Nullable final OffsetDateTime lastAttemptAt) {

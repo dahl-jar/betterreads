@@ -74,11 +74,10 @@ class PendingBookMapperTest {
         assertThat(readBack.source()).isEqualTo(BookFieldSource.STAGED);
         assertThat(row).satisfies(stored -> {
             assertThat(stored.getDedupKey()).isEqualTo(ISBN);
-            assertThat(stored.getTitleSource()).isEqualTo("GOOGLE_BOOKS");
-            assertThat(stored.getDescriptionSource()).isEqualTo("HARDCOVER");
-            assertThat(stored.getCoverSource()).isEqualTo("OPEN_LIBRARY");
-            assertThat(stored.getPublicationYearSource()).isEqualTo("LOC");
-            assertThat(stored.getSubjectsSources()).isEqualTo("WIKIDATA");
+            assertThat(stored)
+                .extracting("titleSource", "descriptionSource", "coverSource",
+                    "publicationYearSource", "subjectsSources")
+                .containsExactly("GOOGLE_BOOKS", "HARDCOVER", "OPEN_LIBRARY", "LOC", "WIKIDATA");
         });
     }
 
@@ -99,8 +98,6 @@ class PendingBookMapperTest {
         row.setSubjects("");
         row.setAwards("");
         row.setAuthors("");
-        final PendingBook rolelessRow = new PendingBook();
-        rolelessRow.setAuthors("Patrick Rothfuss\nMarc Simonetti");
 
         final SourceBook readBack = mapper.toSourceBook(row);
 
@@ -109,7 +106,16 @@ class PendingBookMapperTest {
             assertThat(book.awards()).isNull();
             assertThat(book.authors()).isNull();
         });
-        assertThat(mapper.toSourceBook(rolelessRow).authors())
+    }
+
+    @Test
+    void shouldReadCreditsWithoutARoleAsAuthors() {
+        final PendingBook row = new PendingBook();
+        row.setAuthors("Patrick Rothfuss\nMarc Simonetti");
+
+        final SourceBook readBack = mapper.toSourceBook(row);
+
+        assertThat(readBack.authors())
             .extracting(SourceAuthor::role)
             .containsExactly(CreditRole.AUTHOR, CreditRole.AUTHOR);
     }

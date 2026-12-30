@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,11 +18,11 @@ import java.util.stream.LongStream;
 
 import com.betterreads.book.Book;
 import com.betterreads.book.BookRepository;
-import com.betterreads.book.ResolvedCredit;
-import com.betterreads.booksource.CreditRole;
 import com.betterreads.book.BookUpsertService;
 import com.betterreads.book.VerifiedMetadata;
+import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.SeriesEntry;
+import com.betterreads.booksource.SourceBook;
 import com.betterreads.testsupport.Books;
 import com.betterreads.clients.websearch.CheckOutcome;
 import com.betterreads.clients.websearch.CheckedBook;
@@ -35,19 +34,19 @@ import com.betterreads.clients.websearch.SourceGroup;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 
 class MetadataCheckServiceTest {
 
     private static final long BOOK_ID = MetadataJson.BOOK_ID;
 
     private static final long OTHER_ID = MetadataJson.OTHER_ID;
-
-    private static final int APPLIED_RUNS = 4;
 
     private static final int YEAR = MetadataJson.YEAR;
 
@@ -93,7 +92,7 @@ class MetadataCheckServiceTest {
 
     private void givenBooks(final List<Book> found) {
         final List<Long> ids = Books.idsOf(found);
-        when(books.findIdsDueForCheck(any(OffsetDateTime.class), any(Pageable.class))).thenReturn(ids);
+        when(books.findIdsDueForCheck(any(OffsetDateTime.class), any())).thenReturn(ids);
         when(catalog.findWithSubjectsByBookIdIn(ids)).thenReturn(found);
     }
 
@@ -118,11 +117,15 @@ class MetadataCheckServiceTest {
                 .containsExactly(MetadataCheckSamples.BATCH_SIZE, MetadataCheckSamples.BATCH_SIZE);
             verify(books).findIdsDueForCheck(any(OffsetDateTime.class),
                 eq(PageRequest.ofSize(MetadataCheckSamples.MAX_BOOKS)));
+        }
 
-            clearInvocations(client);
+        @Test
+        void shouldSendEachSourceGroupOnItsOwn() {
             givenBooks(List.of(MetadataCheckSamples.withGenre(book(BOOK_ID), "Comics"),
                 MetadataCheckSamples.withGenre(book(OTHER_ID), "Fantasy")));
             givenAnswers(Map.of());
+
+            service.checkDueBooks();
 
             assertThat(checkedGroups()).containsExactly(SourceGroup.COMIC, SourceGroup.SFF);
         }
@@ -145,39 +148,39 @@ class MetadataCheckServiceTest {
 
         @Test
         void shouldSendBookDetails() {
-            final Book book = book(BOOK_ID);
-            book.replaceCredits(List.of(
-                new ResolvedCredit(Books.author(AUTHOR), CreditRole.AUTHOR),
-                new ResolvedCredit(Books.author(CO_AUTHOR), CreditRole.AUTHOR)));
-            book.setFirstPublishYear(YEAR);
-            book.setIsbn(ISBN);
-            book.applySeries(List.of(new SeriesEntry(SERIES, 1), UNIVERSE), true);
-            givenBooks(List.of(book));
+            givenBooks(List.of(MetadataCheckSamples.withDetails(book(BOOK_ID), AUTHOR, CO_AUTHOR)));
+            givenAnswers(Map.of());
             when(books.findSeriesBooks(SERIES, BOOK_ID)).thenReturn(List.of(new SeriesBook(GOLDEN_SON, 2.0)));
 
-            final List<MetadataCheckRequest> requests = checkedBatch();
+            service.checkDueBooks();
 
-            assertThat(requests).containsExactly(new MetadataCheckRequest(
+            assertThat(checkedBatch()).containsExactly(new MetadataCheckRequest(
                 BOOK_ID, TITLE, List.of(AUTHOR, CO_AUTHOR), YEAR, SERIES, 1.0, ISBN, UNIVERSE,
                 List.of(new SeriesBook(GOLDEN_SON, 2.0)), null));
         }
 
-        @Test
-        void shouldApplyCorrections() {
-            checkConfirmedBook();
-            final VerifiedMetadata withEvidence = MetadataCheckSamples.yearWithEvidence();
-            checkWithAnswer(withEvidence);
+        static List<Arguments> corrections() {
+            final VerifiedMetadata yearWithEvidence = MetadataCheckSamples.yearWithEvidence();
             final VerifiedMetadata cleared = MetadataCheckSamples.clearsOnly();
-            checkWithAnswer(cleared);
+            return List.of(
+                Arguments.of("confirmed correction", CORRECTED, CORRECTED),
+                Arguments.of("verified year with evidence", yearWithEvidence, yearWithEvidence),
+                Arguments.of("cleared fields", cleared, cleared),
+                Arguments.of("stored series spelling",
+                    new VerifiedMetadata(null, null, null, "last king of osten ard", 1.0, null, null, null),
+                    new VerifiedMetadata(null, null, null, LAST_KING, 1.0, null, null, null)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("corrections")
+        void shouldApplyCorrections(final String name, final VerifiedMetadata answer, final VerifiedMetadata expected) {
+            givenBooks(List.of(book(BOOK_ID)));
+            givenAnswers(Map.of(BOOK_ID, MetadataCheckSamples.confirmed(answer)));
             when(books.findSeriesNames()).thenReturn(List.of(LAST_KING));
-            checkWithAnswer(
-                new VerifiedMetadata(null, null, null, "last king of osten ard", 1.0, null, null, null));
-            final ArgumentCaptor<VerifiedMetadata> applied = ArgumentCaptor.captor();
 
-            verify(upsert, times(APPLIED_RUNS)).applyVerified(eq(BOOK_ID), applied.capture(), eq(VERSION));
+            service.checkDueBooks();
 
-            assertThat(applied.getAllValues()).containsExactly(CORRECTED, withEvidence, cleared,
-                new VerifiedMetadata(null, null, null, LAST_KING, 1.0, null, null, null));
+            verify(upsert).applyVerified(BOOK_ID, expected, VERSION);
             verify(upsert, never()).deferMetadataCheck(anyLong(), any(), anyInt());
         }
 
@@ -191,11 +194,6 @@ class MetadataCheckServiceTest {
             service.checkDueBooks();
 
             verify(upsert).applyVerified(OTHER_ID, CORRECTED, VERSION);
-        }
-
-        private void checkWithAnswer(final VerifiedMetadata found) {
-            givenAnswers(Map.of(BOOK_ID, MetadataCheckSamples.confirmed(found)));
-            service.checkDueBooks();
         }
     }
 
@@ -226,8 +224,11 @@ class MetadataCheckServiceTest {
             assertThat(deferredUntil())
                 .isCloseTo(MetadataCheckSamples.after(MetadataCheckSamples.RETRY_AFTER_UNCONFIRMED),
                     MetadataCheckSamples.A_MINUTE);
+        }
 
-            clearInvocations(upsert);
+        @Test
+        void shouldDeferTheBooksOfAFailedBatch() {
+            givenBooks(List.of(book(BOOK_ID)));
             when(client.check(any(), any())).thenReturn(FAILED);
 
             service.checkDueBooks();
@@ -250,7 +251,10 @@ class MetadataCheckServiceTest {
 
         @Test
         void shouldLogEachBatch(final CapturedOutput output) {
-            checkConfirmedBook();
+            givenBooks(List.of(book(BOOK_ID)));
+            givenAnswers(Map.of(BOOK_ID, MetadataCheckSamples.confirmed(CORRECTED)));
+
+            service.checkDueBooks();
 
             assertThat(output.getOut())
                 .contains("catalog.metadata-check batch books=1 turns=3 costUsd=0.25 durationMs=35210 deniedCalls=0");
@@ -276,29 +280,20 @@ class MetadataCheckServiceTest {
 
     private List<SourceGroup> checkedGroups() {
         final ArgumentCaptor<SourceGroup> groups = ArgumentCaptor.captor();
-        service.checkDueBooks();
         verify(client, times(2)).check(any(), groups.capture());
         return groups.getAllValues();
     }
 
     private List<MetadataCheckRequest> checkedBatch() {
-        givenAnswers(Map.of());
         final ArgumentCaptor<List<MetadataCheckRequest>> batch = ArgumentCaptor.captor();
-        service.checkDueBooks();
         verify(client).check(batch.capture(), any());
         return batch.getValue();
     }
 
     private static Book book(final long bookId) {
         final Book book = Books.withId(bookId);
-        book.setDedupKey("book-" + bookId);
-        book.setTitle(TITLE);
+        book.applyFrom(SourceBook.builder(BookFieldSource.HARDCOVER)
+            .hardcoverId("book-" + bookId).title(TITLE).build());
         return book;
-    }
-
-    private void checkConfirmedBook() {
-        givenBooks(List.of(book(BOOK_ID)));
-        givenAnswers(Map.of(BOOK_ID, MetadataCheckSamples.confirmed(CORRECTED)));
-        service.checkDueBooks();
     }
 }

@@ -26,6 +26,8 @@ class BookTest {
 
     private static final String CLASSICS = "classics";
 
+    private static final String LOC_LCCN_FIELD = "locLccn";
+
     private static final String DUNE_LCCN = "2019287107";
 
     private static final String A_TITLE = "A Title";
@@ -46,6 +48,12 @@ class BookTest {
                 .as("null subjects mean the source did not return the field, so a refresh keeps the stored genres")
                 .extracting(BookSubject::getSubject)
                 .containsExactly(FANTASY, FICTION);
+        }
+
+        @Test
+        void shouldReplaceSubjectsWhenTheSourceHasSubjects() {
+            final Book book = new Book();
+            book.applyFrom(sourceWithSubjects(List.of(FANTASY, FICTION)));
 
             book.applyFrom(sourceWithSubjects(List.of(CLASSICS)));
 
@@ -68,7 +76,7 @@ class BookTest {
 
             book.applyFrom(sourceWithSubjects(null));
 
-            assertThat(book.getLocLccn())
+            assertThat(book).extracting(LOC_LCCN_FIELD)
                 .as("a Google or OL refresh without an LCCN keeps the LoC one")
                 .isEqualTo(DUNE_LCCN);
         }
@@ -107,6 +115,12 @@ class BookTest {
                 assertThat(applied.getSeriesName()).isEqualTo(SERIES);
                 assertThat(applied.getSeries()).containsExactly(new SeriesEntry(SERIES, 1));
             });
+        }
+
+        @Test
+        void shouldReplaceTheSeriesWhenTheSourceHasOne() {
+            final Book book = new Book();
+            book.applySeries(List.of(new SeriesEntry(SERIES, 1)), true);
 
             book.applySeries(List.of(new SeriesEntry(UMBRELLA, UMBRELLA_VOLUME)), true);
 
@@ -162,13 +176,14 @@ class BookTest {
                 .extracting(
                     Book::getTitle, Book::getSubtitle, Book::getDescription, Book::getCoverUrl,
                     Book::getFirstPublishYear, Book::getIsbn, Book::getPageCount, Book::getLanguage,
-                    Book::getGoogleBooksVolumeId, Book::getOpenLibraryWorkKey, Book::getHardcoverId,
-                    Book::getLocLccn, Book::getWikidataQid, Book::getAverageRating, Book::getRatingCount,
+                    Book::getOpenLibraryWorkKey, Book::getHardcoverId,
+                    Book::getWikidataQid, Book::getAverageRating, Book::getRatingCount,
                     Book::getDedupKey)
                 .containsExactly(
                     TITLE, SUBTITLE, DESCRIPTION, COVER_URL, YEAR, ISBN, PAGES, LANGUAGE,
-                    GOOGLE_ID, WORK_KEY, HARDCOVER_ID, DUNE_LCCN, QID, new BigDecimal(ROUNDED_RATING),
+                    WORK_KEY, HARDCOVER_ID, QID, new BigDecimal(ROUNDED_RATING),
                     RATING_COUNT, ISBN);
+            assertThat(book).extracting("googleBooksVolumeId", LOC_LCCN_FIELD).containsExactly(GOOGLE_ID, DUNE_LCCN);
             assertThat(book.getAwards()).extracting(BookAward::getAward).containsExactly(AWARD);
         }
 
@@ -294,10 +309,22 @@ class BookTest {
         private static final OffsetDateTime RETRY_AT = NOW.plusDays(RetrySamples.RETRY_DAYS);
 
         @Test
+        void shouldPlanARetryBelowTheAttemptCap() {
+            final Book book = new Book();
+            for (int attempt = 0; attempt < MAX_ATTEMPTS - 2; attempt++) {
+                book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
+            }
+
+            final boolean retrying = book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
+
+            assertThat(retrying).isTrue();
+            assertThat(book.getMetadataCheckRequestedAt()).isEqualTo(RETRY_AT);
+        }
+
+        @Test
         void shouldStopRetryingAtTheAttemptCap() {
             final Book book = new Book();
             book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
-            assertThat(book.getMetadataCheckRequestedAt()).isEqualTo(RETRY_AT);
             book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
 
             final boolean retrying = book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
@@ -318,7 +345,9 @@ class BookTest {
         void shouldClearTheSeriesOnAClearVerdict() {
             final Book book = new Book();
             book.applySeries(List.of(new SeriesEntry(SERIES, 1)), true);
-            book.setDescription("A blurb for another book entirely, copied from the wrong edition page.");
+            book.applyFrom(sourceWithSubjects(null).toBuilder()
+                .description("A blurb for another book entirely, copied from the wrong edition page.")
+                .build());
             final VerifiedMetadata clear = new VerifiedMetadata(
                 null, null, null, null, null, null, null, null, true, true, Map.of());
 
@@ -347,14 +376,20 @@ class BookTest {
             final List<Author> authors = book.getAuthors();
 
             assertThat(authors).containsExactly(editor, contributor);
+        }
 
+        @Test
+        void shouldListTheAuthorBeforeALaterEditor() {
+            final Book book = new Book();
             final Author novelist = author("Ursula K. Le Guin");
             final Author laterEditor = author("Betsy Wollheim");
             book.replaceCredits(List.of(
                 new ResolvedCredit(novelist, CreditRole.AUTHOR),
                 new ResolvedCredit(laterEditor, CreditRole.EDITOR)));
 
-            assertThat(book.getAuthors()).containsExactly(novelist, laterEditor);
+            final List<Author> authors = book.getAuthors();
+
+            assertThat(authors).containsExactly(novelist, laterEditor);
         }
 
         @Test

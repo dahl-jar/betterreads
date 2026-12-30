@@ -36,10 +36,6 @@ public class BookSubject {
         this.subject = subject;
     }
 
-    public Book getBook() {
-        return book;
-    }
-
     public String getSubject() {
         return subject;
     }

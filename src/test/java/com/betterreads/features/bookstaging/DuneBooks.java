@@ -3,7 +3,6 @@ package com.betterreads.features.bookstaging;
 import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.SourceAuthor;
 import com.betterreads.booksource.SourceBook;
-import com.betterreads.booksource.SourceBooks;
 import com.betterreads.pendingbook.PendingBook;
 import com.betterreads.testsupport.Books;
 
@@ -16,8 +15,6 @@ final class DuneBooks {
     static final String TITLE = Books.DUNE_TITLE;
 
     static final String AUTHOR = Books.DUNE_AUTHOR;
-
-    static final String GENRE = "science fiction";
 
     static final String SEQUEL_ISBN = "9780441172696";
 
@@ -39,17 +36,6 @@ final class DuneBooks {
             .isbn13(ISBN)
             .title(TITLE)
             .authors(SourceAuthor.ofNames(List.of(AUTHOR)))
-            .build();
-    }
-
-    static SourceBook completeDune() {
-        return duneBy(AUTHOR);
-    }
-
-    static SourceBook duneBy(final String... authorNames) {
-        return SourceBooks.dune().toBuilder()
-            .authors(SourceAuthor.ofNames(List.of(authorNames)))
-            .rawSubjects(List.of(GENRE))
             .build();
     }
 }

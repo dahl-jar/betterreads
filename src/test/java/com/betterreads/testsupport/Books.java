@@ -2,8 +2,13 @@ package com.betterreads.testsupport;
 
 import com.betterreads.book.Author;
 import com.betterreads.book.Book;
+import com.betterreads.booksource.MergedBook;
+import com.betterreads.booksource.SourceBook;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.test.util.ReflectionTestUtils;
 
 public final class Books {
 
@@ -32,9 +37,13 @@ public final class Books {
         return author;
     }
 
+    public static MergedBook merged(final SourceBook source) {
+        return new MergedBook(source, Map.of(), Set.of(), Set.of(source.source()));
+    }
+
     public static Book withId(final long bookId) {
         final Book book = new Book();
-        book.setBookId(bookId);
+        ReflectionTestUtils.setField(book, "bookId", bookId);
         return book;
     }
 
