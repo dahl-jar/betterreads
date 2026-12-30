@@ -56,7 +56,4 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 
     @EntityGraph(attributePaths = {"credits", "credits.author", "subjects"})
     Optional<Book> findByWikidataQid(String wikidataQid);
-
-    @EntityGraph(attributePaths = "awards")
-    Optional<Book> findWithAwardsByWikidataQid(String wikidataQid);
 }

@@ -396,16 +396,8 @@ public class Book extends Timestamped {
         return dedupKey;
     }
 
-    public void setDedupKey(final String dedupKey) {
-        this.dedupKey = dedupKey;
-    }
-
     public Long getBookId() {
         return bookId;
-    }
-
-    public void setBookId(final Long bookId) {
-        this.bookId = bookId;
     }
 
     @Nullable
@@ -413,35 +405,13 @@ public class Book extends Timestamped {
         return openLibraryWorkKey;
     }
 
-    public void setOpenLibraryWorkKey(@Nullable final String openLibraryWorkKey) {
-        this.openLibraryWorkKey = openLibraryWorkKey;
-    }
-
-    @Nullable
-    public String getGoogleBooksVolumeId() {
-        return googleBooksVolumeId;
-    }
-
     @Nullable
     public String getHardcoverId() {
         return hardcoverId;
     }
 
-    public void setHardcoverId(@Nullable final String hardcoverId) {
-        this.hardcoverId = hardcoverId;
-    }
-
-    @Nullable
-    public String getLocLccn() {
-        return locLccn;
-    }
-
     public String getTitle() {
         return title;
-    }
-
-    public void setTitle(final String title) {
-        this.title = title;
     }
 
     @Nullable
@@ -454,17 +424,9 @@ public class Book extends Timestamped {
         return description;
     }
 
-    public void setDescription(@Nullable final String description) {
-        this.description = description;
-    }
-
     @Nullable
     public String getCoverUrl() {
         return coverUrl;
-    }
-
-    public void setCoverUrl(@Nullable final String coverUrl) {
-        this.coverUrl = coverUrl;
     }
 
     @Nullable
@@ -487,17 +449,9 @@ public class Book extends Timestamped {
         return firstPublishYear;
     }
 
-    public void setFirstPublishYear(@Nullable final Integer firstPublishYear) {
-        this.firstPublishYear = firstPublishYear;
-    }
-
     @Nullable
     public String getIsbn() {
         return isbn;
-    }
-
-    public void setIsbn(@Nullable final String isbn) {
-        this.isbn = isbn;
     }
 
     @Nullable
@@ -515,17 +469,9 @@ public class Book extends Timestamped {
         return averageRating;
     }
 
-    public void setAverageRating(@Nullable final BigDecimal averageRating) {
-        this.averageRating = averageRating;
-    }
-
     @Nullable
     public Integer getRatingCount() {
         return ratingCount;
-    }
-
-    public void setRatingCount(@Nullable final Integer ratingCount) {
-        this.ratingCount = ratingCount;
     }
 
     @Nullable

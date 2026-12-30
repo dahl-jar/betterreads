@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import com.betterreads.booksource.SourceAuthor;
 import com.betterreads.booksource.SourceBook;
 import com.betterreads.clients.wikidata.WikidataClient;
+import com.betterreads.testsupport.Books;
 import com.betterreads.text.AuthorNames;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +75,7 @@ class CatalogWikidataLocalDbVerification {
             .findFirst()
             .orElseThrow();
 
-        final Book persisted = bookUpsertService.upsertFromSource(source.get());
+        final Book persisted = bookUpsertService.upsertFromSource(Books.merged(source.get()));
         final String wikidataQid = Objects.requireNonNull(
             persisted.getWikidataQid(), "persisted book has no Wikidata id");
 

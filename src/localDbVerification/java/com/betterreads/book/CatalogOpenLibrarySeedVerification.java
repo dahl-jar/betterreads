@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.betterreads.booksource.SourceBook;
 import com.betterreads.clients.openlibrary.OpenLibraryClient;
 import com.betterreads.logging.LogSanitizer;
+import com.betterreads.testsupport.Books;
 
 import java.util.List;
 import java.util.Optional;
@@ -87,7 +88,7 @@ class CatalogOpenLibrarySeedVerification {
                 LOG.warn("catalog.seed.miss OpenLibrary returned nothing title={}",
                     LogSanitizer.forLog(entry.title()));
             } else {
-                final Book book = bookUpsertService.upsertFromSource(source.get());
+                final Book book = bookUpsertService.upsertFromSource(Books.merged(source.get()));
                 persisted++;
                 LOG.info("catalog.seed.persisted year={} subjects={}",
                     book.getFirstPublishYear(), book.getSubjects().size());

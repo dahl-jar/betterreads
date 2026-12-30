@@ -6,7 +6,6 @@ import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConsumptionProbe;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
-import io.lettuce.core.api.StatefulRedisConnection;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,7 +17,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -83,12 +81,9 @@ public final class RateLimitFilter extends OncePerRequestFilter {
 
     private final ProxyManager<String> proxyManager;
 
-    private final StatefulRedisConnection<String, byte[]> redis;
-
     public RateLimitFilter(
         final RateLimitProperties properties,
-        final ProxyManager<String> proxyManager,
-        final StatefulRedisConnection<String, byte[]> redis
+        final ProxyManager<String> proxyManager
     ) {
         super();
         this.endpoints = buildEndpoints(properties);
@@ -102,7 +97,6 @@ public final class RateLimitFilter extends OncePerRequestFilter {
             properties.imageRefillTokens(), properties.imageRefillSeconds());
         this.clientIpResolver = new ClientIpResolver(properties.trustedProxies());
         this.proxyManager = proxyManager;
-        this.redis = redis;
     }
 
     private static Map<String, Endpoint> buildEndpoints(final RateLimitProperties props) {
@@ -146,20 +140,6 @@ public final class RateLimitFilter extends OncePerRequestFilter {
         final BucketConfiguration config = DistributedRateLimiter.greedyBucket(
             capacity, refillTokens, Duration.ofSeconds(refillSeconds));
         return new Endpoint(method, keyPrefix, config);
-    }
-
-    public void reset() {
-        Stream.concat(
-                endpoints.values().stream(),
-                Stream.of(publicReadEndpoint, eventStreamEndpoint, commentWriteEndpoint, ratingWriteEndpoint,
-                    imageEndpoint))
-            .map(Endpoint::keyPrefix)
-            .forEach(prefix -> {
-                final List<String> keys = redis.sync().keys(prefix + ":*");
-                if (!keys.isEmpty()) {
-                    redis.sync().del(keys.toArray(new String[0]));
-                }
-            });
     }
 
     @Override

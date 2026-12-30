@@ -1,12 +1,10 @@
 package com.betterreads.features.descriptionbackfill;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,7 +24,6 @@ import com.betterreads.booksource.SourceBook;
 import com.betterreads.testsupport.Books;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -45,11 +42,7 @@ class DescriptionBackfillServiceTest {
 
     private static final long OTHER_BOOK_ID = 99L;
 
-    private static final long THIRD_BOOK_ID = 3L;
-
     private static final long DELETED_BOOK_ID = 4L;
-
-    private static final int THREE_BOOKS = 3;
 
     private static final String DEDUP_KEY = "OL1W";
 
@@ -81,28 +74,40 @@ class DescriptionBackfillServiceTest {
         new DescriptionBackfillService(books, catalog, selector, cacheManager);
 
     @Test
-    @DisplayName("should write a stronger description, evict the cache, stamp unimprovable books and survive a failure")
+    @DisplayName("should write a stronger description")
     void shouldWriteDescriptionWhenStronger() {
-        final Book failing = bookWithId(BOOK_ID);
-        final Book improved = bookWithId(OTHER_BOOK_ID);
-        final Book unimprovable = bookWithSourceIds(THIRD_BOOK_ID);
-        stubThinSlice(List.of(failing, improved, unimprovable));
+        stubThinSlice(List.of(bookWithSourceIds(BOOK_ID)));
+        stubImprovement();
+
+        service.backfillSlice();
+
+        verify(books).updateDescription(eq(BOOK_ID), eq(STRONG), any(OffsetDateTime.class));
+        verify(bookDetails).evict(DEDUP_KEY);
+        verify(selector).bestDescription(new DescriptionLookup(QID, ISBN, TITLE, AUTHOR, WORK_KEY, HARDCOVER_ID), WEAK);
+    }
+
+    @Test
+    @DisplayName("should stamp a book with no better description")
+    void shouldStampABookWithNoBetterDescription() {
+        stubThinSlice(List.of(bookWithId(BOOK_ID)));
+        when(selector.bestDescription(any(DescriptionLookup.class), any())).thenReturn(Optional.empty());
+
+        service.backfillSlice();
+
+        verify(books).markDescriptionChecked(eq(BOOK_ID), any(OffsetDateTime.class));
+        verify(books, never()).updateDescription(eq(BOOK_ID), any(), any());
+    }
+
+    @Test
+    @DisplayName("should continue after a failed lookup")
+    void shouldContinueAfterAFailedLookup() {
+        stubThinSlice(List.of(bookWithId(BOOK_ID), bookWithId(OTHER_BOOK_ID)));
         when(selector.bestDescription(any(DescriptionLookup.class), any()))
-            .thenThrow(new DataAccessResourceFailureException("boom"))
-            .thenReturn(Optional.of(STRONG))
-            .thenReturn(Optional.empty());
-        when(cacheManager.getCache(BookDetailCache.NAME)).thenReturn(bookDetails);
+            .thenThrow(new DataAccessResourceFailureException("boom")).thenReturn(Optional.of(STRONG));
 
         service.backfillSlice();
 
         verify(books).updateDescription(eq(OTHER_BOOK_ID), eq(STRONG), any(OffsetDateTime.class));
-        verify(bookDetails).evict(DEDUP_KEY);
-        verify(books).markDescriptionChecked(eq(THIRD_BOOK_ID), any(OffsetDateTime.class));
-        verify(books, never()).updateDescription(eq(THIRD_BOOK_ID), any(), any(OffsetDateTime.class));
-        final ArgumentCaptor<DescriptionLookup> lookup = ArgumentCaptor.forClass(DescriptionLookup.class);
-        verify(selector, times(THREE_BOOKS)).bestDescription(lookup.capture(), eq(WEAK));
-        assertThat(lookup.getAllValues().get(2))
-            .isEqualTo(new DescriptionLookup(QID, ISBN, TITLE, AUTHOR, WORK_KEY, HARDCOVER_ID));
     }
 
     @Test
@@ -153,10 +158,10 @@ class DescriptionBackfillServiceTest {
 
     private static Book bookWithId(final long bookId) {
         final Book book = Books.withId(bookId);
-        book.setDedupKey(DEDUP_KEY);
-        book.setTitle(TITLE);
-        book.setDescription(WEAK);
-        book.setIsbn(ISBN);
+        final SourceBook source = SourceBook.builder(BookFieldSource.WIKIDATA)
+            .googleBooksVolumeId(DEDUP_KEY).title(TITLE).description(WEAK).build();
+        book.applyFrom(source);
+        book.applyFrom(source.toBuilder().isbn13(ISBN).build());
         return book;
     }
 }

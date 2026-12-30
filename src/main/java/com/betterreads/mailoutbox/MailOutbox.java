@@ -91,18 +91,8 @@ public class MailOutbox {
         this.createdAt = createdAt;
     }
 
-    @Nullable
-    public Instant getSentAt() {
-        return sentAt;
-    }
-
     public void setSentAt(@Nullable final Instant sentAt) {
         this.sentAt = sentAt;
-    }
-
-    @Nullable
-    public Instant getFailedAt() {
-        return failedAt;
     }
 
     public void setFailedAt(@Nullable final Instant failedAt) {
@@ -117,17 +107,8 @@ public class MailOutbox {
         this.attemptCount = attemptCount;
     }
 
-    public Instant getNextAttemptAt() {
-        return nextAttemptAt;
-    }
-
     public void setNextAttemptAt(final Instant nextAttemptAt) {
         this.nextAttemptAt = nextAttemptAt;
-    }
-
-    @Nullable
-    public String getLastError() {
-        return lastError;
     }
 
     public void setLastError(@Nullable final String lastError) {

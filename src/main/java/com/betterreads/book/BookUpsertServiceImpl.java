@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
@@ -77,21 +76,12 @@ class BookUpsertServiceImpl implements BookUpsertService {
 
     @Override
     @Transactional
-    public Book upsertFromSource(final SourceBook source) {
-        return upsert(source, stored -> source.hardcoverId() != null);
-    }
-
-    @Override
-    @Transactional
     public Book upsertFromSource(final MergedBook merged) {
-        return upsert(merged.book(), merged::hasSeriesAuthority);
-    }
-
-    private Book upsert(final SourceBook source, final Predicate<@Nullable String> seriesAuthority) {
+        final SourceBook source = merged.book();
         final Book book = findExistingForSource(source)
             .map(this::lockAndRefresh)
             .orElseGet(Book::new);
-        final boolean authority = seriesAuthority.test(book.getHardcoverId());
+        final boolean authority = merged.hasSeriesAuthority(book.getHardcoverId());
         book.applyFrom(source);
         final List<SeriesEntry> seriesBefore = book.getSeries();
         book.applySeries(source.series(), authority);

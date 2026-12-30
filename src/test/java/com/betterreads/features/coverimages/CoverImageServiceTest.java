@@ -2,6 +2,7 @@ package com.betterreads.features.coverimages;
 
 import static com.betterreads.features.coverimages.CoverImageFixtures.COVER_URL;
 import static com.betterreads.features.coverimages.CoverImageFixtures.KEY;
+import static com.betterreads.features.coverimages.CoverImageFixtures.TITLE;
 import static com.betterreads.features.coverimages.CoverImageFixtures.book;
 import static com.betterreads.features.coverimages.CoverImageFixtures.BOOK_ID;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,6 +14,8 @@ import static org.mockito.Mockito.when;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import com.betterreads.booksource.BookFieldSource;
+import com.betterreads.booksource.SourceBook;
 import com.betterreads.book.Book;
 import com.betterreads.images.Image;
 import com.betterreads.images.ImageStore;
@@ -70,7 +73,8 @@ class CoverImageServiceTest {
     @Test
     void shouldNotServeTheStagingCoverOfABookWhoseCoverWasCleared() {
         final Book cleared = book(BOOK_ID);
-        cleared.setCoverUrl(null);
+        cleared.applyFrom(SourceBook.builder(BookFieldSource.OPEN_LIBRARY)
+            .openLibraryWorkKey(KEY).title(TITLE).build());
         when(books.findByDedupKey(KEY)).thenReturn(Optional.of(cleared));
         when(pendingBooks.findByDedupKey(KEY)).thenReturn(Optional.of(seed()));
         stubMirrorOnMiss();

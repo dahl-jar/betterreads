@@ -11,6 +11,7 @@ import java.util.function.IntBinaryOperator;
 
 import javax.imageio.ImageIO;
 
+import com.betterreads.testsupport.Books;
 import com.betterreads.book.Book;
 import com.betterreads.booksource.BookFieldSource;
 import com.betterreads.booksource.CoverSource;
@@ -35,6 +36,8 @@ final class CoverImageFixtures {
 
     static final long BOOK_ID = 1L;
 
+    static final String TITLE = "The Way of Kings";
+
     static final String KEY = "OL1W";
 
     static final String COVER_URL = "https://covers.example.org/1.jpg";
@@ -58,23 +61,21 @@ final class CoverImageFixtures {
 
     static SourceBook.Builder wayOfKings(final @Nullable String coverUrl) {
         return SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
-            .title("The Way of Kings")
+            .title(TITLE)
             .isbn13(ISBN)
             .coverUrl(coverUrl);
     }
 
     static Book book(final long bookId, final @Nullable String coverUrl) {
-        final Book book = new Book();
-        book.setBookId(bookId);
+        final Book book = Books.withId(bookId);
         book.applyFrom(wayOfKings(coverUrl).build());
         return book;
     }
 
     static Book book(final long bookId) {
-        final Book book = new Book();
-        book.setBookId(bookId);
-        book.setDedupKey(KEY);
-        book.setCoverUrl(COVER_URL);
+        final Book book = Books.withId(bookId);
+        book.applyFrom(SourceBook.builder(BookFieldSource.GOOGLE_BOOKS)
+            .googleBooksVolumeId(KEY).title(TITLE).coverUrl(COVER_URL).build());
         return book;
     }
 
