@@ -67,8 +67,8 @@ class AccountController {
 
     @PutMapping("/me/password")
     @Operation(summary = "Change the current account's password")
-    @ApiResponse(responseCode = "204", description = "Password changed. Other sessions are signed out. "
-        + "The current session stays signed in when the request carries its login cookie.")
+    @ApiResponse(responseCode = "204", description = "Password changed. Other sessions ended. "
+        + "Refresh the current session to get a new access cookie.")
     @ApiResponse(responseCode = "400", description = "Wrong current password or invalid new password",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token",

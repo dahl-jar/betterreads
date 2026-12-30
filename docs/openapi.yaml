@@ -267,7 +267,7 @@ paths:
         "503":
           description: Service Unavailable
         "204":
-          description: Password changed. Other sessions are signed out. The current session stays signed in when the request carries its login cookie.
+          description: Password changed. Other sessions ended. Refresh the current session to get a new access cookie.
         "400":
           description: Wrong current password or invalid new password
           content:
