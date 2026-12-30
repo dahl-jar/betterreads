@@ -160,11 +160,11 @@ class MetadataCheckServiceTest {
         }
 
         static List<Arguments> corrections() {
-            final VerifiedMetadata evidence = MetadataCheckSamples.yearWithEvidence();
+            final VerifiedMetadata yearWithEvidence = MetadataCheckSamples.yearWithEvidence();
             final VerifiedMetadata cleared = MetadataCheckSamples.clearsOnly();
             return List.of(
                 Arguments.of("confirmed correction", CORRECTED, CORRECTED),
-                Arguments.of("evidence only", evidence, evidence),
+                Arguments.of("verified year with evidence", yearWithEvidence, yearWithEvidence),
                 Arguments.of("cleared fields", cleared, cleared),
                 Arguments.of("stored series spelling",
                     new VerifiedMetadata(null, null, null, "last king of osten ard", 1.0, null, null, null),

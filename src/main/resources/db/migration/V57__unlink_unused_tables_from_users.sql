@@ -1,5 +1,7 @@
 SET LOCAL lock_timeout = '5s';
 
+LOCK TABLE app_user IN ACCESS EXCLUSIVE MODE;
+
 ALTER TABLE user_book_interaction DROP CONSTRAINT user_book_interaction_user_id_fkey;
 
 ALTER TABLE user_book_signal DROP CONSTRAINT user_book_signal_user_id_fkey;

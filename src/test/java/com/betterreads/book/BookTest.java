@@ -311,6 +311,9 @@ class BookTest {
         @Test
         void shouldPlanARetryBelowTheAttemptCap() {
             final Book book = new Book();
+            for (int attempt = 0; attempt < MAX_ATTEMPTS - 2; attempt++) {
+                book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
+            }
 
             final boolean retrying = book.deferMetadataCheck(RETRY_AT, MAX_ATTEMPTS, NOW);
 

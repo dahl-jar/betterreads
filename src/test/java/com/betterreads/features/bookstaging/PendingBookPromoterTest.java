@@ -42,7 +42,7 @@ class PendingBookPromoterTest {
 
         promoter.promote(DEDUP_KEY, collected);
 
-        assertOneAttemptStillPending(row);
+        assertStillPending(row, 1);
         assertThat(row).satisfies(attempted -> {
             assertThat(attempted.getPublisher()).isEqualTo(PUBLISHER);
             assertThat(attempted).extracting("missingFields")
@@ -64,16 +64,16 @@ class PendingBookPromoterTest {
     @Test
     @DisplayName("should record the attempt when a promotion fails")
     void shouldRecordAttemptWhenPromotionFails() {
-        final PendingBook row = pendingRow(0);
+        final PendingBook row = pendingRow(PendingBookPromoter.MAX_ATTEMPTS - 2);
 
         promoter.recordFailedAttempt(DEDUP_KEY);
 
-        assertOneAttemptStillPending(row);
+        assertStillPending(row, PendingBookPromoter.MAX_ATTEMPTS - 1);
     }
 
-    private static void assertOneAttemptStillPending(final PendingBook row) {
+    private static void assertStillPending(final PendingBook row, final int expectedAttempts) {
         assertThat(row).satisfies(attempted -> {
-            assertThat(attempted.getAttemptCount()).isEqualTo(1);
+            assertThat(attempted.getAttemptCount()).isEqualTo(expectedAttempts);
             assertThat(attempted).extracting("lastAttemptAt").isNotNull();
             assertThat(attempted.getStatus()).isEqualTo(PendingBookStatus.PENDING);
         });
