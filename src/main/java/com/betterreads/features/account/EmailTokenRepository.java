@@ -11,7 +11,15 @@ import org.springframework.stereotype.Repository;
 @Repository
 interface EmailTokenRepository extends JpaRepository<EmailToken, Long> {
 
-    /** Purpose is part of the lookup so a token issued for one feature cannot be used on another. */
+    @Query("""
+        SELECT t.userId FROM EmailToken t
+        WHERE t.tokenHash = :hash AND t.purpose = :purpose
+        """)
+    Optional<Long> findUserId(
+        @Param("hash") String hash,
+        @Param("purpose") EmailToken.Purpose purpose
+    );
+
     @Query("""
         SELECT t FROM EmailToken t
         WHERE t.tokenHash = :hash AND t.purpose = :purpose

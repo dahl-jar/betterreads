@@ -1,45 +1,44 @@
 package com.betterreads.security;
 
+import com.betterreads.logging.LogSanitizer;
+import com.betterreads.users.AccessTokenCheck;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 import java.io.IOException;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.betterreads.logging.LogSanitizer;
-import com.betterreads.users.AccessTokenCheck;
-
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-/**
- * Authenticates requests from the {@code Authorization: Bearer} token. An invalid token leaves the
- * request anonymous, so protected paths return 401.
- */
 @Component
 class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
-    private static final String BEARER_PREFIX = "Bearer ";
-
-    private final JwtIssuer jwtIssuer;
+    private final JwtVerifier verifier;
 
     private final AccessTokenCheck accessTokenCheck;
 
-    JwtAuthenticationFilter(final JwtIssuer jwtIssuer, final AccessTokenCheck accessTokenCheck) {
+    JwtAuthenticationFilter(final JwtVerifier verifier, final AccessTokenCheck accessTokenCheck) {
         super();
-        this.jwtIssuer = jwtIssuer;
+        this.verifier = verifier;
         this.accessTokenCheck = accessTokenCheck;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(final HttpServletRequest request) {
+        return SecurityConfig.PUBLIC_REQUESTS.matches(request);
     }
 
     @Override
@@ -48,34 +47,43 @@ class JwtAuthenticationFilter extends OncePerRequestFilter {
         final HttpServletResponse response,
         final FilterChain filterChain
     ) throws ServletException, IOException {
-        final String token = extractBearerToken(request.getHeader(HttpHeaders.AUTHORIZATION));
+        final String token = accessCookie(request);
         if (token != null) {
             authenticate(token, request);
         }
         filterChain.doFilter(request, response);
     }
 
-    @Nullable
-    private static String extractBearerToken(@Nullable final String header) {
-        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+    private static @Nullable String accessCookie(final HttpServletRequest request) {
+        final Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
             return null;
         }
-        return header.substring(BEARER_PREFIX.length());
+        int count = 0;
+        String value = null;
+        for (final Cookie cookie : cookies) {
+            if (LoginCookies.ACCESS_NAME.equals(cookie.getName())) {
+                count++;
+                value = cookie.getValue();
+            }
+        }
+        return count == 1 && value != null && !value.isBlank() ? value : null;
     }
 
     private void authenticate(final String token, final HttpServletRequest request) {
         try {
-            final AccessToken accessToken = jwtIssuer.parse(token);
+            final AccessToken accessToken = verifier.parse(token);
             final long userId = accessToken.userId();
-            if (!accessTokenCheck.isCurrent(userId, accessToken.credentialVersion())) {
+            if (!accessTokenCheck.isCurrent(userId, accessToken.credentialVersion(), accessToken.sessionId())) {
                 SecurityContextHolder.clearContext();
-                LOG.warn("Rejected JWT with an old credential version or for a deleted account userId={}", userId);
+                LOG.warn("Rejected JWT userId={}", userId);
                 return;
             }
             final UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(userId, null, List.of());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
+            request.setAttribute(AccessToken.SESSION_ID_ATTRIBUTE, accessToken.sessionId());
             LOG.debug("Authenticated request via JWT userId={}", userId);
         } catch (final InvalidJwtException ex) {
             SecurityContextHolder.clearContext();

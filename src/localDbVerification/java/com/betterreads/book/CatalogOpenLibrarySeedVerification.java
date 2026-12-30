@@ -2,13 +2,14 @@ package com.betterreads.book;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.betterreads.booksource.SourceBook;
+import com.betterreads.clients.openlibrary.OpenLibraryClient;
+import com.betterreads.logging.LogSanitizer;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import com.betterreads.booksource.SourceBook;
-import com.betterreads.clients.openlibrary.OpenLibraryClient;
-import com.betterreads.logging.LogSanitizer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -18,21 +19,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 
-/** Seeds local Postgres with a live 20-book OpenLibrary slate for operator inspection. */
 @SpringBootTest
 @TestPropertySource(properties = {
     "openlibrary.base-url=https://openlibrary.org",
-    "openlibrary.contact-email=seed@betterreadsapp.com",
+    "openlibrary.contact-email=user@example.com",
     "openlibrary.connect-timeout=5000",
     "openlibrary.read-timeout=15000",
     "jwt.secret=local-seed-secret-must-be-at-least-256-bits-long-padding-padding-padding",
     "jwt.issuer=betterreads-seed",
-    "jwt.expiration-minutes=60",
-    "jwt.refresh-expiration-days=30",
     "mail.outbox.worker-enabled=false"
 })
 @EnabledIfEnvironmentVariable(named = "RUN_LOCAL_DB_VERIFICATION", matches = "1")
-// PMD.ClassNamingConventions: operator-run database seed without a Test suffix
 @SuppressWarnings("PMD.ClassNamingConventions")
 class CatalogOpenLibrarySeedVerification {
 

@@ -3,6 +3,11 @@ package com.betterreads.security;
 import com.betterreads.ratelimit.RateLimitFilter;
 import com.betterreads.web.RequestIdFilter;
 
+import jakarta.servlet.Filter;
+
+import java.util.ArrayList;
+import java.util.List;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -12,9 +17,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -27,6 +32,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.filter.CorsFilter;
 
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
@@ -68,9 +77,6 @@ final class SecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
         "/api/v1/auth/register",
-        "/api/v1/auth/login",
-        "/api/v1/auth/refresh",
-        "/api/v1/auth/logout",
         "/api/v1/auth/forgot-password",
         "/api/v1/auth/reset-password",
         "/api/v1/auth/verify-email",
@@ -79,16 +85,34 @@ final class SecurityConfig {
         "/version"
     };
 
+    static final OrRequestMatcher PUBLIC_REQUESTS = publicRequests();
+
+    private final CorsProperties corsProperties;
+
     private final int managementPort;
 
     private final ObjectProvider<JwtDecoder> cloudflareAccessJwtDecoderProvider;
 
     SecurityConfig(
         @Value("${management.server.port}") final int managementPort,
-        final ObjectProvider<JwtDecoder> cloudflareAccessJwtDecoderProvider
+        final ObjectProvider<JwtDecoder> cloudflareAccessJwtDecoderProvider,
+        final CorsProperties corsProperties
     ) {
+        this.corsProperties = corsProperties;
         this.managementPort = managementPort;
         this.cloudflareAccessJwtDecoderProvider = cloudflareAccessJwtDecoderProvider;
+    }
+
+    private static OrRequestMatcher publicRequests() {
+        final PathPatternRequestMatcher.Builder builder = PathPatternRequestMatcher.withDefaults();
+        final List<RequestMatcher> requests = new ArrayList<>();
+        for (final String path : PUBLIC_PATHS) {
+            requests.add(builder.matcher(path));
+        }
+        for (final String path : PUBLIC_CATALOG_GET_PATHS) {
+            requests.add(builder.matcher(HttpMethod.GET, path));
+        }
+        return new OrRequestMatcher(requests);
     }
 
     @Bean
@@ -147,11 +171,11 @@ final class SecurityConfig {
             .headers(headers -> commonHeaders(headers)
                 .contentSecurityPolicy(csp -> csp.policyDirectives(API_CSP)))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(PUBLIC_PATHS).permitAll()
-                .requestMatchers(HttpMethod.GET, PUBLIC_CATALOG_GET_PATHS).permitAll()
+                .requestMatchers(PUBLIC_REQUESTS).permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(handling -> handling
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .addFilterBefore(new CrossSiteFilter(corsProperties.allowedOrigins()), CorsFilter.class)
             .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
@@ -189,16 +213,25 @@ final class SecurityConfig {
     FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(
         final RateLimitFilter rateLimitFilter
     ) {
-        final FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>(rateLimitFilter);
-        registration.setEnabled(false);
-        return registration;
+        return disabled(rateLimitFilter);
+    }
+
+    @Bean
+    FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration(
+        final JwtAuthenticationFilter filter
+    ) {
+        return disabled(filter);
     }
 
     @Bean
     FilterRegistrationBean<RequestIdFilter> requestIdFilterRegistration(
         final RequestIdFilter requestIdFilter
     ) {
-        final FilterRegistrationBean<RequestIdFilter> registration = new FilterRegistrationBean<>(requestIdFilter);
+        return disabled(requestIdFilter);
+    }
+
+    private static <T extends Filter> FilterRegistrationBean<T> disabled(final T filter) {
+        final FilterRegistrationBean<T> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
     }

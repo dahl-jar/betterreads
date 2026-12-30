@@ -13,12 +13,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    @Query("SELECT u.userId FROM User u WHERE lower(u.username) = lower(:username)")
-    Optional<Long> findIdByUsername(@Param("username") String username);
-
-    @Query("SELECT u.userId FROM User u WHERE u.email = :email")
-    Optional<Long> findIdByEmail(@Param("email") String email);
-
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM app_user WHERE lower(username) = lower(:username))
         """, nativeQuery = true)

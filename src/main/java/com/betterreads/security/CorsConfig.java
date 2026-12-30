@@ -28,7 +28,6 @@ class CorsConfig {
     );
 
     private static final List<String> ALLOWED_HEADERS = List.of(
-        HttpHeaders.AUTHORIZATION,
         HttpHeaders.CONTENT_TYPE,
         RequestIdFilter.HEADER
     );

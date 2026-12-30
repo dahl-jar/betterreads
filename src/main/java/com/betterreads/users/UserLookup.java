@@ -10,16 +10,10 @@ public class UserLookup {
 
     private static final Logger LOG = LoggerFactory.getLogger(UserLookup.class);
 
-    private static final String SESSION_NO_LONGER_VALID = "Session no longer valid";
-
     private final UserRepository users;
 
     public UserLookup(final UserRepository users) {
         this.users = users;
-    }
-
-    public User require(final long userId) {
-        return users.findById(userId).orElseThrow(() -> sessionGone(userId));
     }
 
     public User requireLocked(final long userId) {
@@ -28,6 +22,6 @@ public class UserLookup {
 
     private static BadCredentialsException sessionGone(final long userId) {
         LOG.warn("User deleted or missing userId={}", userId);
-        return new BadCredentialsException(SESSION_NO_LONGER_VALID);
+        return new BadCredentialsException("Session no longer valid");
     }
 }

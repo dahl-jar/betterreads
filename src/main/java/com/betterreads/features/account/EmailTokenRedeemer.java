@@ -32,20 +32,18 @@ class EmailTokenRedeemer {
         this.hasher = hasher;
     }
 
-    /** concurrent redeems of one token serialize on the user row lock, so the token is re-read after taking it */
     Locked lockForRedeem(
         final String presentedToken,
         final EmailToken.Purpose purpose,
         final String invalidMessage
     ) {
         final String hash = hasher.hash(presentedToken);
-        final EmailToken initial = tokenRepository
-            .findByHashAndPurpose(hash, purpose)
+        final long userId = tokenRepository.findUserId(hash, purpose)
             .orElseThrow(() -> {
                 LOG.warn("Email token rejected: token unknown");
                 return new InvalidRequestException(invalidMessage);
             });
-        final User user = userRepository.findByIdForUpdate(initial.getUserId())
+        final User user = userRepository.findByIdForUpdate(userId)
             .orElseThrow(() -> new InvalidRequestException(invalidMessage));
         final EmailToken token = tokenRepository
             .findByHashAndPurpose(hash, purpose)

@@ -1,5 +1,7 @@
 package com.betterreads.web;
 
+import com.betterreads.security.LoginCookies;
+
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
@@ -8,20 +10,17 @@ import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+
 import java.util.List;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * OpenAPI metadata for {@code /v3/api-docs} and Swagger UI.
- * the bearer-JWT scheme gives Swagger UI its Authorize button, public endpoints opt out with
- * {@code @SecurityRequirements}
- */
 @Configuration
 class OpenApiConfig {
 
-    private static final String BEARER_SCHEME_NAME = "bearer-jwt";
+    private static final String COOKIE_SCHEME_NAME = "access-cookie";
 
     private final String publicUrl;
 
@@ -42,11 +41,11 @@ class OpenApiConfig {
                     .url("https://github.com/dahl-jar/betterreads/blob/main/LICENSE")))
             .servers(List.of(new Server().url(publicUrl).description("Production")))
             .components(new Components()
-                .addSecuritySchemes(BEARER_SCHEME_NAME, new SecurityScheme()
-                    .type(SecurityScheme.Type.HTTP)
-                    .scheme("bearer")
-                    .bearerFormat("JWT")
-                    .description("Access JWT from POST /api/v1/auth/login.")))
-            .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME_NAME));
+                .addSecuritySchemes(COOKIE_SCHEME_NAME, new SecurityScheme()
+                    .type(SecurityScheme.Type.APIKEY)
+                    .in(SecurityScheme.In.COOKIE)
+                    .name(LoginCookies.ACCESS_NAME)
+                    .description("go-auth access JWT. Cross-site writes can return 403.")))
+            .addSecurityItem(new SecurityRequirement().addList(COOKIE_SCHEME_NAME));
     }
 }

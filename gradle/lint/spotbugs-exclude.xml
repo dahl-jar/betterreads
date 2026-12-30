@@ -13,10 +13,18 @@
     </Match>
 
     <!--
-      SERVLET_HEADER fires on every header read, and JWT auth reads Authorization on every request.
+      SERVLET_HEADER fires on every header read, and the cross-site check reads Origin on every write.
     -->
     <Match>
         <Bug pattern="SERVLET_HEADER"/>
+    </Match>
+
+    <!--
+      COOKIE_USAGE fires on every cookie read, and this filter reads the login cookie.
+    -->
+    <Match>
+        <Bug pattern="COOKIE_USAGE"/>
+        <Class name="com.betterreads.security.JwtAuthenticationFilter"/>
     </Match>
 
     <!--

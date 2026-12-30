@@ -2,7 +2,10 @@ package com.betterreads.security;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,15 +13,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.betterreads.ratelimit.RateLimitFilter;
 import com.betterreads.web.PublicVersionController;
 import com.betterreads.web.RequestIdFilter;
+
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+
 import java.io.IOException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,7 +41,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(classes = {SecurityConfig.class, RequestIdFilter.class, PublicVersionController.class})
+@SpringBootTest(classes = {SecurityConfig.class, CorsConfig.class,
+    RequestIdFilter.class, PublicVersionController.class})
+@EnableConfigurationProperties(CorsProperties.class)
 @ImportAutoConfiguration({
     DispatcherServletAutoConfiguration.class,
     WebMvcAutoConfiguration.class,
@@ -45,8 +56,6 @@ class PublicVersionRouteTest {
     private static final String VERSION_PATH = "/version";
 
     private static final String VERSION = "1.0.2-abc1234";
-
-    private static final String NO_STORE = "no-store";
 
     @Autowired
     private WebApplicationContext context;
@@ -74,8 +83,19 @@ class PublicVersionRouteTest {
         mockMvc.perform(get(VERSION_PATH))
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
-            .andExpect(header().string("Cache-Control", NO_STORE))
+            .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(content().string(VERSION));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Origin,https://other.example", "Sec-Fetch-Site,cross-site"})
+    void shouldRefuseForeignWritesBeforeRateLimiting(final String name, final String value) throws Exception {
+        mockMvc.perform(post(VERSION_PATH).header(name, value))
+            .andExpect(status().isForbidden())
+            .andExpect(header().exists(RequestIdFilter.HEADER))
+            .andExpect(content().string(""));
+
+        verify(rateLimitFilter, never()).doFilter(any(), any(), any());
     }
 
     private static void passThrough(final Filter filter)

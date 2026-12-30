@@ -6,9 +6,9 @@ import com.betterreads.users.SessionRevoker;
 import com.betterreads.users.User;
 import com.betterreads.users.UserLookup;
 import com.betterreads.users.UserPasswords;
-import com.betterreads.users.UserRepository;
 
-import org.jspecify.annotations.Nullable;
+import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -23,7 +23,7 @@ class PasswordChangeService {
 
     private static final String SAME_PASSWORD = "New password must differ from the current password";
 
-    private final UserRepository userRepository;
+    private final EmailTokenIssuer tokenIssuer;
 
     private final UserLookup userLookup;
 
@@ -32,12 +32,12 @@ class PasswordChangeService {
     private final SessionRevoker sessionRevoker;
 
     PasswordChangeService(
-        final UserRepository userRepository,
+        final EmailTokenIssuer tokenIssuer,
         final UserLookup userLookup,
         final UserPasswords userPasswords,
         final SessionRevoker sessionRevoker
     ) {
-        this.userRepository = userRepository;
+        this.tokenIssuer = tokenIssuer;
         this.userLookup = userLookup;
         this.userPasswords = userPasswords;
         this.sessionRevoker = sessionRevoker;
@@ -46,23 +46,23 @@ class PasswordChangeService {
     @Transactional
     public void changePassword(
         final long userId,
-        final String currentPassword,
-        final String newPassword,
-        final @Nullable String refreshToken
+        final ChangePasswordRequest request,
+        final UUID sessionId
     ) {
         final User user = userLookup.requireLocked(userId);
-        if (!userPasswords.matches(user, currentPassword)) {
+        if (!userPasswords.matches(user, request.currentPassword())) {
             LOG.warn("Password change rejected: wrong current password userId={}", userId);
             throw new InvalidRequestException(WRONG_CURRENT_PASSWORD);
         }
+        final String newPassword = request.newPassword();
         PasswordByteLimit.check(newPassword);
         if (userPasswords.matches(user, newPassword)) {
             LOG.warn("Password change rejected: new password equals current password userId={}", userId);
             throw new InvalidRequestException(SAME_PASSWORD);
         }
         userPasswords.setPassword(user, newPassword);
-        userRepository.save(user);
-        sessionRevoker.revokeOthersInCurrentTransaction(userId, refreshToken);
+        tokenIssuer.consumeOutstanding(userId, EmailToken.Purpose.PASSWORD_RESET);
+        sessionRevoker.revokeOthersInCurrentTransaction(userId, sessionId);
         LOG.info("Password changed, other refresh tokens revoked userId={}", userId);
     }
 }
