@@ -13,13 +13,33 @@ run "should_accept_the_declared_variables" {
       } == {
       DB_APP_PASSWORD = { name = "DB_APP_PASSWORD", environments = tolist(["dev", "production"]) }
       JWT_SECRET      = { name = "JWT_SECRET", environments = tolist(["dev", "production"]) }
+      RESEND_API_KEY  = { name = "RESEND_API_KEY", environments = tolist(["dev", "production"]) }
+      TOKEN_SEAL_KEY  = { name = "TOKEN_SEAL_KEY", environments = tolist(["dev", "production"]) }
     }
-    error_message = "go-auth must read only DB_APP_PASSWORD and JWT_SECRET in dev and production"
+    error_message = "go-auth must read only DB_APP_PASSWORD, JWT_SECRET, RESEND_API_KEY and TOKEN_SEAL_KEY in dev and production"
   }
 
   assert {
-    condition     = length(output.variables) == 15
-    error_message = "the declaration does not hold 15 entries"
+    condition = (
+      output.variables["RESEND_API_KEY"].kind == "secret" &&
+      keys(output.variables["RESEND_API_KEY"].readers) == tolist(["app", "go-auth"]) &&
+      output.variables["RESEND_API_KEY"].readers["app"] == { name = "RESEND_API_KEY", environments = tolist(["dev", "production"]) }
+    )
+    error_message = "only app and go-auth must read RESEND_API_KEY in dev and production"
+  }
+
+  assert {
+    condition = try(
+      output.variables["TOKEN_SEAL_KEY"].kind == "secret" &&
+      keys(output.variables["TOKEN_SEAL_KEY"].readers) == tolist(["go-auth"]),
+      false
+    )
+    error_message = "only go-auth must read TOKEN_SEAL_KEY"
+  }
+
+  assert {
+    condition     = length(output.variables) == 16
+    error_message = "the declaration does not hold 16 entries"
   }
 
   assert {

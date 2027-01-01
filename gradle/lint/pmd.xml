@@ -16,10 +16,10 @@
         <exclude name="UnitTestContainsTooManyAsserts"/>
     </rule>
 
-    <!-- MockMvc's andExpect chain and Awaitility's untilAsserted are real assertions; PMD doesn't recognize them by default. -->
+    <!-- MockMvc's andExpect chain is a real assertion; PMD doesn't recognize it by default. -->
     <rule ref="category/java/bestpractices.xml/UnitTestShouldIncludeAssert">
         <properties>
-            <property name="extraAssertMethodNames" value="andExpect,andExpectAll,satisfies,untilAsserted"/>
+            <property name="extraAssertMethodNames" value="andExpect,andExpectAll,satisfies"/>
         </properties>
     </rule>
 
@@ -36,7 +36,7 @@
         <exclude name="CommentDefaultAccessModifier"/>
         <!-- Long variable names are fine for readability -->
         <exclude name="LongVariable"/>
-        <!-- Re-included below to allow nested @Nested grouper classes (Me, Login, Register) -->
+        <!-- Re-included below to allow three-letter classes -->
         <exclude name="ShortClassName"/>
         <!-- Re-included below: MockMvc tests statically import get/status/content/jsonPath/matchers -->
         <exclude name="TooManyStaticImports"/>
@@ -58,14 +58,14 @@
         </properties>
     </rule>
 
-    <!-- Allow short names like Me, Login, Register, User; flag only single-letter classes. -->
+    <!-- Allow short names like Key, Book, User. -->
     <rule ref="category/java/codestyle.xml/ShortClassName">
         <properties>
-            <property name="minimum" value="2"/>
+            <property name="minimum" value="3"/>
         </properties>
     </rule>
 
-    <!-- Allow REST shorthand methods like me(); flag truly cryptic ones. -->
+    <!-- Allow two-letter methods like of(); flag single letters. -->
     <rule ref="category/java/codestyle.xml/ShortMethodName">
         <properties>
             <property name="minimum" value="2"/>

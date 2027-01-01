@@ -44,10 +44,6 @@
     <Match>
         <Bug pattern="EI_EXPOSE_REP2"/>
         <Or>
-            <Class name="com.betterreads.mailoutbox.MailOutboxService"/>
-            <Class name="com.betterreads.features.account.PasswordResetService"/>
-            <Class name="com.betterreads.features.account.EmailVerificationService"/>
-            <Class name="com.betterreads.features.account.AccountDeletionSweep"/>
             <Class name="com.betterreads.ratelimit.RateLimitFilter"/>
             <Class name="com.betterreads.features.search.SearchHitListener"/>
             <Class name="com.betterreads.features.bookdetail.BookDetailController"/>

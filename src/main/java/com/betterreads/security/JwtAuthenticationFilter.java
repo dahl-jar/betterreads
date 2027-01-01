@@ -83,7 +83,6 @@ class JwtAuthenticationFilter extends OncePerRequestFilter {
                 new UsernamePasswordAuthenticationToken(userId, null, List.of());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
-            request.setAttribute(AccessToken.SESSION_ID_ATTRIBUTE, accessToken.sessionId());
             LOG.debug("Authenticated request via JWT userId={}", userId);
         } catch (final InvalidJwtException ex) {
             SecurityContextHolder.clearContext();

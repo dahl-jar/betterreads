@@ -27,8 +27,7 @@ import org.springframework.test.context.TestPropertySource;
     "openlibrary.connect-timeout=5000",
     "openlibrary.read-timeout=15000",
     "jwt.secret=local-seed-secret-must-be-at-least-256-bits-long-padding-padding-padding",
-    "jwt.issuer=betterreads-seed",
-    "mail.outbox.worker-enabled=false"
+    "jwt.issuer=betterreads-seed"
 })
 @EnabledIfEnvironmentVariable(named = "RUN_LOCAL_DB_VERIFICATION", matches = "1")
 @SuppressWarnings("PMD.ClassNamingConventions")
@@ -75,8 +74,8 @@ class CatalogOpenLibrarySeedVerification {
     private AuthorRepository authorRepository;
 
     @Test
-    @DisplayName("the OpenLibrary slate seeds local Postgres with catalog metadata")
-    void seedsOpenLibrarySlateToLocalDatabase() throws InterruptedException {
+    @DisplayName("should seed local Postgres with OpenLibrary catalog metadata")
+    void shouldSeedOpenLibrarySlateToLocalDatabase() throws InterruptedException {
         bookRepository.deleteAll();
         authorRepository.deleteAll();
 

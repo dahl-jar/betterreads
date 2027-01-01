@@ -1,6 +1,6 @@
 # BetterReads
 
-Backend API for a book tracking app. It provides catalog search, book details, shelves, reviews, comments, and account authentication.
+Backend API for a book tracking app. It provides catalog search, book details, shelves, reviews, comments, and session checks.
 
 Catalog records combine data from Library of Congress, Wikidata, Google Books, OpenLibrary, and Hardcover. Incomplete records remain in staging until they have the fields required by the public catalog. Meilisearch serves catalog search, Redis caches book details, and MinIO stores processed cover images.
 

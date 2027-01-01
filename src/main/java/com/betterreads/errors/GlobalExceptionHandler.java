@@ -11,7 +11,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -33,16 +32,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-// PMD.TooManyMethods: one handler per exception type is inherent to an exception-mapping advice.
 @SuppressWarnings("PMD.TooManyMethods")
 @RestControllerAdvice
 class GlobalExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
-    private static final String TIMESTAMP = "timestamp";
-
-    private static final String ERRORS = "errors";
 
     private static final String MALFORMED_BODY = "Malformed request body";
 
@@ -77,13 +71,8 @@ class GlobalExceptionHandler {
         LOG.warn("Validation failed: {} field errors", fieldErrors.size());
 
         final ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Validation failed");
-        problem.setProperty(ERRORS, fieldErrors);
+        problem.setProperty("errors", fieldErrors);
         return problem;
-    }
-
-    @ExceptionHandler(BusinessRuleException.class)
-    public ProblemDetail handleBusinessRule(final BusinessRuleException exception) {
-        return warnedProblem(HttpStatus.CONFLICT, "Business rule violation", exception);
     }
 
     @ExceptionHandler(InvalidRequestException.class)
@@ -135,11 +124,6 @@ class GlobalExceptionHandler {
         return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type");
     }
 
-    @ExceptionHandler(BadCredentialsException.class)
-    public ProblemDetail handleBadCredentials(final BadCredentialsException exception) {
-        return problem(HttpStatus.UNAUTHORIZED, "Invalid credentials");
-    }
-
     @ExceptionHandler(AsyncRequestTimeoutException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     public void handleAsyncTimeout(final AsyncRequestTimeoutException exception) {
@@ -177,7 +161,7 @@ class GlobalExceptionHandler {
     private static ProblemDetail problem(final HttpStatus status, final String detail) {
         final ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(status.getReasonPhrase());
-        problem.setProperty(TIMESTAMP, Instant.now());
+        problem.setProperty("timestamp", Instant.now());
         return problem;
     }
 
