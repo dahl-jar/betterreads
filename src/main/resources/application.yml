@@ -90,37 +90,8 @@ cloudflare:
     aud: ${CLOUDFLARE_ACCESS_AUD:}
     team-domain: ${CLOUDFLARE_TEAM_DOMAIN:}
 
-mail:
-  provider: ${MAIL_PROVIDER:logging}
-  api-key: ${RESEND_API_KEY:}
-  from: ${MAIL_FROM:}
-  app-base-url: ${APP_BASE_URL:}
-  outbox:
-    worker-enabled: ${MAIL_OUTBOX_WORKER_ENABLED:true}
-    claim-batch-size: 10
-    max-attempts: 3
-    lease-seconds: 300
-
 auth:
   rate-limit:
-    register-capacity: 5
-    register-refill-tokens: 1
-    register-refill-seconds: 60
-    forgot-password-capacity: 3
-    forgot-password-refill-tokens: 1
-    forgot-password-refill-seconds: 300
-    reset-password-capacity: 5
-    reset-password-refill-tokens: 1
-    reset-password-refill-seconds: 60
-    verify-email-capacity: 5
-    verify-email-refill-tokens: 1
-    verify-email-refill-seconds: 60
-    resend-verification-capacity: 3
-    resend-verification-refill-tokens: 1
-    resend-verification-refill-seconds: 300
-    change-password-capacity: 5
-    change-password-refill-tokens: 1
-    change-password-refill-seconds: 60
     search-capacity: 30
     search-refill-tokens: 10
     search-refill-seconds: 10
@@ -134,10 +105,6 @@ auth:
     trusted-proxies: ${AUTH_TRUSTED_PROXIES:}
 
 betterreads:
-  auth:
-    deletion:
-      grace-period-hours: ${AUTH_DELETION_GRACE_PERIOD_HOURS:720}
-      scheduler-enabled: ${AUTH_DELETION_SCHEDULER_ENABLED:true}
   catalog:
     staging:
       poll-enabled: ${CATALOG_STAGING_POLL_ENABLED:true}

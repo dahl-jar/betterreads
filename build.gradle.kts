@@ -317,8 +317,6 @@ tasks.withType<Test> {
 
 	maxHeapSize = "2g"
 
-	systemProperty("mail.outbox.worker-enabled", "false")
-	systemProperty("betterreads.auth.deletion.scheduler-enabled", "false")
 }
 
 tasks.test {

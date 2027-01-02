@@ -34,8 +34,6 @@ class JwtAuthenticationFilterTest {
 
     private static final String ACCESS = "__Host-access";
 
-    private static final String SESSION_ATTRIBUTE = "com.betterreads.security.sessionId";
-
     private static final String TOKEN = "signed";
 
     private final JwtVerifier verifier = mock(JwtVerifier.class);
@@ -55,8 +53,7 @@ class JwtAuthenticationFilterTest {
 
     @ParameterizedTest
     @CsvSource({
-        "POST,/api/v1/auth/register", "POST,/api/v1/auth/forgot-password", "POST,/api/v1/auth/reset-password",
-        "POST,/api/v1/auth/verify-email", "POST,/api/v1/auth/resend-verification", "GET,/healthz", "GET,/version",
+        "GET,/healthz", "GET,/version",
         "GET,/api/v1/search/a", "GET,/api/v1/books/a", "GET,/api/v1/authors/a",
         "GET,/api/v1/reviews/a", "GET,/api/v1/comments/a", "GET,/api/v1/images/a"
     })
@@ -83,7 +80,6 @@ class JwtAuthenticationFilterTest {
         verify(check).isCurrent(USER_ID, VERSION, SESSION);
         assertThat(Objects.requireNonNull(SecurityContextHolder.getContext().getAuthentication()).getPrincipal())
             .isEqualTo(USER_ID);
-        assertThat(write.getAttribute(SESSION_ATTRIBUTE)).isEqualTo(SESSION);
     }
 
     @Test
@@ -133,6 +129,5 @@ class JwtAuthenticationFilterTest {
 
     private void assertAnonymous() {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        assertThat(write.getAttribute(SESSION_ATTRIBUTE)).isNull();
     }
 }

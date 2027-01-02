@@ -32,18 +32,6 @@ public final class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(RateLimitFilter.class);
 
-    private static final String REGISTER_PATH = "/api/v1/auth/register";
-
-    private static final String FORGOT_PASSWORD_PATH = "/api/v1/auth/forgot-password";
-
-    private static final String RESET_PASSWORD_PATH = "/api/v1/auth/reset-password";
-
-    private static final String VERIFY_EMAIL_PATH = "/api/v1/auth/verify-email";
-
-    private static final String RESEND_VERIFICATION_PATH = "/api/v1/auth/resend-verification";
-
-    private static final String CHANGE_PASSWORD_PATH = "/api/v1/auth/me/password";
-
     private static final String SHELF_COUNTS_PATH = "/api/v1/me/books/counts";
 
     private static final String SEARCH_PATH = "/api/v1/search/books";
@@ -101,23 +89,6 @@ public final class RateLimitFilter extends OncePerRequestFilter {
 
     private static Map<String, Endpoint> buildEndpoints(final RateLimitProperties props) {
         return Map.ofEntries(
-            Map.entry(REGISTER_PATH, endpoint(HttpMethod.POST, "register", props.registerCapacity(),
-                props.registerRefillTokens(), props.registerRefillSeconds())),
-            Map.entry(FORGOT_PASSWORD_PATH, endpoint(HttpMethod.POST, "forgot-password",
-                props.forgotPasswordCapacity(),
-                props.forgotPasswordRefillTokens(), props.forgotPasswordRefillSeconds())),
-            Map.entry(RESET_PASSWORD_PATH, endpoint(HttpMethod.POST, "reset-password",
-                props.resetPasswordCapacity(),
-                props.resetPasswordRefillTokens(), props.resetPasswordRefillSeconds())),
-            Map.entry(VERIFY_EMAIL_PATH, endpoint(HttpMethod.POST, "verify-email",
-                props.verifyEmailCapacity(),
-                props.verifyEmailRefillTokens(), props.verifyEmailRefillSeconds())),
-            Map.entry(RESEND_VERIFICATION_PATH, endpoint(HttpMethod.POST, "resend-verification",
-                props.resendVerificationCapacity(),
-                props.resendVerificationRefillTokens(), props.resendVerificationRefillSeconds())),
-            Map.entry(CHANGE_PASSWORD_PATH, endpoint(HttpMethod.PUT, "change-password",
-                props.changePasswordCapacity(),
-                props.changePasswordRefillTokens(), props.changePasswordRefillSeconds())),
             Map.entry(SHELF_COUNTS_PATH, searchBudget(HttpMethod.GET, "shelf-counts", props)),
             Map.entry(SEARCH_PATH, searchBudget(HttpMethod.GET, "search", props)),
             Map.entry(AUTHOR_SEARCH_PATH, searchBudget(HttpMethod.GET, "author-search", props))
